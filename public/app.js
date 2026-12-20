@@ -83,7 +83,14 @@ let cart = {},
   n = 0,
   slot = "";
 try {
-  [cart, saved] = JSON.parse(localStorage.mrmartVashi) || [{}, []];
+  const parsed = JSON.parse(localStorage.mrmartVashi);
+  if (
+    parsed &&
+    parsed[0] &&
+    typeof parsed[0] === "object" &&
+    Array.isArray(parsed[1])
+  )
+    [cart, saved] = parsed;
 } catch {}
 function pic(i) {
   if (i >= 8)
@@ -118,6 +125,9 @@ function step(i) {
     : '<button class=add onclick="change(' + i + ',1)">Add ＋</button>';
 }
 function render() {
+  for (let i in cart)
+    if (!P[i] || !Number.isInteger(cart[i]) || cart[i] < 0 || cart[i] > 99)
+      delete cart[i];
   n = sum = 0;
   P.forEach((p, i) => {
     n += cart[i] || 0;
@@ -231,7 +241,7 @@ function save(i) {
   render();
 }
 function change(i, d) {
-  cart[i] = (cart[i] || 0) + d;
+  cart[i] = Math.min(99, (cart[i] || 0) + d);
   render();
   if (m.open) {
     if (m.dataset.detail) detail(+m.dataset.detail - 1);
@@ -259,6 +269,7 @@ q.onkeydown = (e) => {
   }
 };
 function show(t, html) {
+  m.scrollTop = 0;
   delete m.dataset.detail;
   m.innerHTML =
     '<div class="row between"><h2 id=mt>' +
@@ -279,6 +290,10 @@ function how() {
   );
 }
 function basket() {
+  const savings = P.reduce(
+    (a, p, i) => a + (p[3] ? p[3] - p[2] : 0) * (cart[i] || 0),
+    0,
+  );
   if (!n) return show("Your basket", "<p>Your basket is empty.</p>" + shopBtn);
   show(
     "Your basket",
@@ -297,6 +312,9 @@ function basket() {
           "</div>"
         : "",
     ).join("") +
+      (savings
+        ? "<div class=info>You saved ₹" + savings + " on this basket.</div>"
+        : "") +
       '<div class="row between"><b>Store pickup</b><b>Free</b></div><div class="row between"><b>Pay at pickup</b><strong>₹' +
       sum +
       '</strong></div><button class=pill onclick="pickup()">Choose pickup time ' +
@@ -304,59 +322,169 @@ function basket() {
       "</button>",
   );
 }
-function pickup() {
-  let now = new Date(),
-    opts = "";
+let pickups = [];
+try {
+  const data = JSON.parse(localStorage.getItem("mart.pickups"));
+  if (Array.isArray(data))
+    pickups = data.filter(
+      (o) =>
+        o &&
+        Number.isSafeInteger(o.code) &&
+        Number.isSafeInteger(o.time) &&
+        o.time > 0 &&
+        o.time < 9e12 &&
+        Array.isArray(o.items) &&
+        o.items.every((i) => Number.isInteger(i) && i >= 0 && i <= 99) &&
+        o.items.length === P.length,
+    );
+} catch {}
+function persist() {
+  try {
+    localStorage.setItem("mart.pickups", JSON.stringify(pickups));
+  } catch {}
+}
+function formatTime(t) {
+  return new Date(t).toLocaleString("en-IN", {
+    timeZone: "Asia/Kolkata",
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+function pickup(edit = -1) {
+  const now = Date.now(),
+    interval = 1800000;
+  let opts = "";
   for (
-    let t = Math.ceil((+now + 1800000) / 1800000) * 1800000;
-    t < +now + 172800000;
-    t += 1800000
+    let t = Math.ceil((now + interval) / interval) * interval;
+    t < now + 172800000;
+    t += interval
   ) {
-    let d = new Date(t + 19800000),
-      h = d.getUTCHours();
-    if (h < 9 || h >= 21) continue;
-    opts +=
-      "<option>" +
-      d.toLocaleString("en-IN", {
-        timeZone: "UTC",
-        weekday: "short",
-        day: "numeric",
-        month: "short",
-        hour: "numeric",
-        minute: "2-digit",
-      }) +
-      "</option>";
+    const hour = new Date(t + 19800000).getUTCHours();
+    if (hour >= 9 && hour < 21)
+      opts += '<option value="' + t + '">' + formatTime(t) + "</option>";
   }
   show(
-    "Choose pickup time",
-    "<p>MR MART · Vashi, Navi Mumbai</p><div class=info><label>Available pickup slots (IST)<select id=slots>" +
+    edit < 0 ? "Choose pickup time" : "Change pickup time",
+    "<p>MR MART · Vashi, Navi Mumbai</p><div class=info><label>Pickup slots (IST)<select id=slots>" +
       opts +
       "</select></label><b>" +
-      n +
-      (n === 1 ? " item" : " items") +
-      " · ₹" +
-      sum +
-      ' payable in store</b></div><small>Demo checkout. No payment or actual reservation.</small><button class=pill onclick="finish()">Confirm demo pickup</button><button class=link style="margin-top:16px" onclick="basket()">Back to basket</button>',
+      (edit < 0
+        ? n +
+          (n === 1 ? " item" : " items") +
+          " · ₹" +
+          sum +
+          " payable in store"
+        : "Pickup MR–" + pickups[edit].code) +
+      '</b></div><small>Demo checkout. No payment or actual reservation.</small><button class=pill onclick="finish(' +
+      edit +
+      ')">' +
+      (edit < 0 ? "Confirm demo pickup" : "Save new time") +
+      '</button><button class=link style="margin-top:16px" onclick="' +
+      (edit < 0 ? "basket()" : "orders()") +
+      '">Back</button>',
   );
 }
-function finish() {
-  slot = $("slots").value;
+function finish(edit) {
+  const time = Number($("slots").value);
+  if (time < Date.now() + 1799000) {
+    pickup(edit);
+    m.querySelector(".info").prepend("Slot expired. Choose another time. ");
+    return;
+  }
+  if (edit >= 0) {
+    pickups[edit].time = time;
+    persist();
+    orders();
+    return;
+  }
+  if (!n) return basket();
+  const code = Math.floor(100000 + Math.random() * 900000);
+  pickups.unshift({ code, time, items: P.map((_, i) => cart[i] || 0) });
+  pickups.length = Math.min(30, pickups.length);
+  persist();
   show(
     "Demo pickup confirmed",
     "<p>MR MART · Vashi</p><div class=info><small>Pickup code</small><h2>MR–" +
-      Math.floor(1000 + Math.random() * 9000) +
+      code +
       "</h2><p>" +
-      slot +
+      formatTime(time) +
       " IST<br>" +
       n +
       (n === 1 ? " item" : " items") +
       " · ₹" +
       sum +
-      ' at pickup</p></div><p>This is a sample confirmation. No order was placed.</p><button class=pill onclick="modal.close()">Done</button>',
+      ' at pickup</p></div><p>This is a sample confirmation. No order was placed.</p><button class=pill onclick="orders()">My pickups</button><button class=pill onclick="modal.close()">Done</button>',
   );
   cart = {};
   render();
 }
+function orders() {
+  show(
+    "My pickups",
+    pickups.length
+      ? "<small>Last 30 demo orders on this device</small>" +
+          pickups
+            .map(({ items, time, code, cancelled }, i) => {
+              const past = time < Date.now();
+              return (
+                "<div class=info><b>MR–" +
+                code +
+                " · " +
+                (cancelled ? "Cancelled" : past ? "Past slot" : "Scheduled") +
+                "</b><p>" +
+                formatTime(time) +
+                " IST</p><details><summary>View items · ₹" +
+                items.reduce((s, v, j) => s + v * P[j][2], 0) +
+                "</summary>" +
+                items
+                  .map((v, j) =>
+                    v
+                      ? "<p>" +
+                        v +
+                        " × " +
+                        P[j][0] +
+                        " · ₹" +
+                        v * P[j][2] +
+                        "</p>"
+                      : "",
+                  )
+                  .join("") +
+                '</details><button class=pill onclick="again(' +
+                i +
+                ')">Add to basket again</button>' +
+                (!past && !cancelled
+                  ? '<div class="row between" style="margin:18px 0 0"><button onclick="pickup(' +
+                    i +
+                    ')">Reschedule</button><button onclick="cancelPickup(' +
+                    i +
+                    ')">Cancel pickup</button></div>'
+                  : "") +
+                "</div>"
+              );
+            })
+            .join("")
+      : "<p>No demo orders on this device yet.</p>" + shopBtn,
+  );
+}
+function again(i) {
+  pickups[i].items.forEach(
+    (v, j) => (cart[j] = Math.min(99, (cart[j] || 0) + v)),
+  );
+  render();
+  basket();
+}
+function cancelPickup(i) {
+  show(
+    "Cancel MR–" + pickups[i].code + "?",
+    '<p>This will mark the demo pickup as cancelled.</p><button class=pill onclick="pickups[' +
+      i +
+      '].cancelled=true;persist();orders()">Confirm cancellation</button><button class=pill onclick="orders()">Keep pickup</button>',
+  );
+}
+
 render();
 function home() {
   q.value = "";
@@ -422,7 +550,7 @@ $("kits").innerHTML = kits
   )
   .join("");
 function bundle(i) {
-  for (const id of kits[i][1]) cart[id] = (cart[id] || 0) + 1;
+  for (const id of kits[i][1]) cart[id] = Math.min(99, (cart[id] || 0) + 1);
   render();
   basket();
 }
@@ -462,11 +590,5 @@ function privacy() {
   show(
     "Privacy & storage",
     "<p>This demo stores basket contents, favourites and pickup history in this browser. It does not request payment details, names or phone numbers. Clearing site data removes your saved activity.</p>",
-  );
-}
-function orders() {
-  show(
-    "My pickups",
-    "<p>Demo pickups on this device will appear here.</p>" + shopBtn,
   );
 }
