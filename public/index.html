@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>MR MART • Vashi | Click & Collect</title>
+  <meta name="robots" content="noindex" /><meta
+    name="theme-color"
+    content="#005437"
+  /><link rel="stylesheet" href="styles.css" />
+  <body>
+    <div class="bar row">
+      <i data-i="store"></i>Free store pickup in Vashi &nbsp; • &nbsp; Pay when
+      you collect
+    </div>
+    <header>
+      <div class="brand">
+        <svg viewBox="0 0 48 48">
+          <path fill="#ffbc16" d="M24 16Q8 17 9 4Q23 4 24 16" />
+          <path
+            fill="currentColor"
+            d="M24 16Q25 1 42 2Q40 17 24 16M2 18H46L40 41Q39 45 34 45H14Q9 45 8 41Z"
+          />
+          <path
+            stroke="white"
+            stroke-width="3"
+            stroke-linecap="round"
+            d="M14 26L16 36M24 26V36M34 26L32 36"
+          /></svg
+        >MR MART
+      </div>
+      <button class="place row" onclick="how()">
+        <i data-i="pin"></i>
+        <div><small>Pick up at</small>Vashi</div>
+      </button>
+      <label class="search"
+        ><i data-i="search"></i
+        ><input
+          id="q"
+          type="search"
+          placeholder="Search groceries and more"
+          aria-label="Search groceries"
+      /></label>
+      <button id="fav" aria-label="Saved items" onclick="filter('Saved')">
+        <i data-i="heart"></i></button
+      ><button class="pill basket" onclick="basket()">
+        <i data-i="bag"></i><span>Basket</span
+        ><span class="count" id="count">0</span>
+      </button>
+    </header>
+    <main>
+      <section class="hero">
+        <div class="tag"><i data-i="store"></i> CLICK & COLLECT</div>
+        <h1>Shop online.<br />Pick up in store.</h1>
+        <p>
+          Choose your groceries and a pickup time.<br />We’ll pack your order at
+          MR MART Vashi.
+        </p>
+        <div class="row">
+          <button class="pill" onclick="filter('All')">
+            Shop now <i data-i="arrow"></i></button
+          ><button class="link" onclick="how()">How it works</button>
+        </div>
+        <div class="photo"></div>
+        <div class="stamp">
+          <div>Ready in<br /><b>30</b><br />mins</div>
+        </div>
+      </section>
+      <div class="row between heading">
+        <h2>Shop by category</h2>
+        <button onclick="filter('All')">View all <i data-i="arrow"></i></button>
+      </div>
+      <div class="cats" id="cats"></div>
+      <section id="shop">
+        <div class="row between heading">
+          <h2 id="title">Today’s picks</h2>
+          <button id="reset" onclick="filter('All')"></button>
+        </div>
+        <div id="grid" class="grid"></div>
+      </section>
+      <footer class="row between">
+        <b>MR MART &nbsp; / &nbsp; Vashi, Navi Mumbai</b
+        ><span
+          >Design concept by Neel Narvekar · Sample prices and pickup
+          times</span
+        >
+      </footer>
+    </main>
+    <div class="floating" id="float"></div>
+    <dialog id="modal" aria-labelledby="mt"></dialog>
+    <script src="app.js"></script>
+  </body>
+</html>
