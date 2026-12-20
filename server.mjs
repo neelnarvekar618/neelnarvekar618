@@ -1,3 +1,4 @@
+import { sendCode, matches } from "./textbelt.mjs";
 import { createServer } from "node:http";
 import { readFileSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
@@ -14,18 +15,16 @@ const env = process.env,
   port = Number(env.PORT || 3000),
   origin = env.PUBLIC_ORIGIN || env.RENDER_EXTERNAL_URL;
 const read = (name) => readFileSync(new URL(name, import.meta.url));
+const provider = demo ? "demo" : (env.SMS_PROVIDER ?? "twilio");
+if (!demo && !["textbelt", "twilio"].includes(provider))
+  throw Error("Invalid SMS_PROVIDER");
 const required = [
   "DB_PATH",
   "ADMIN_KEY",
-
-  ...(demo
-    ? []
-    : [
-        "PHONE_KEY",
-        "TWILIO_ACCOUNT_SID",
-        "TWILIO_AUTH_TOKEN",
-        "TWILIO_VERIFY_SID",
-      ]),
+  ...(demo ? [] : ["PHONE_KEY"]),
+  ...(provider === "twilio"
+    ? ["TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_VERIFY_SID"]
+    : []),
 ];
 for (const k of required) if (!env[k]?.trim()) throw Error("Missing " + k);
 if (
@@ -369,12 +368,15 @@ async function api(req, res, path) {
     limit("sms" + ip, demo ? 60 : 5, 600000);
     check(typeof b.phone === "string" && /^[6-9]\d{9}$/.test(b.phone));
     const id = token();
+    let expected;
     if (!demo) {
       limit("phone" + hash(b.phone), 3, 600000);
       limit("sms-global", 100, 3600000);
-      check(await twilio(b.phone), 503, "SMS unavailable.");
+      if (provider === "textbelt") expected = await sendCode(id, b.phone);
+      else check(await twilio(b.phone), 503, "SMS unavailable.");
     }
     challenges.set(id, {
+      expected,
       phone: b.phone,
       until: Date.now() + 300000,
       attempts: 0,
@@ -394,7 +396,11 @@ async function api(req, res, path) {
       const valid =
         typeof b.code === "string" &&
         /^\d{4,10}$/.test(b.code) &&
-        (demo ? b.code === "1234" : await twilio(x.phone, b.code));
+        (demo
+          ? b.code === "1234"
+          : provider === "textbelt"
+            ? matches(b.id, b.code, x.expected)
+            : await twilio(x.phone, b.code));
       check(
         valid,
         400,

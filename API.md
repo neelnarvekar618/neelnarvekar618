@@ -52,3 +52,7 @@ Errors carry a JSON error string. Handle 400 validation, 401 missing or expired 
 | events | Timestamp, actor role, action and details for inventory and order changes |
 
 In production the server derives the customer ID with a keyed HMAC of the normalized phone number. The verification provider receives the number. The application holds it briefly for the pending challenge. Demo logins use random identities. Admin sessions are invalidated at process start. See schema.sql for constraints and indexes.
+
+### Textbelt mode
+
+The server sends a random six-digit code to the validated +91 number. Only the challenge ID is returned to the browser. A keyed digest binds the code to that challenge in process memory. Codes expire after five minutes, allow five attempts and are consumed on success. On a restart, pending challenges expire. The demo code is invalid in production. Textbelt quota failures return HTTP 429, without switching providers.

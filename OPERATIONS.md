@@ -16,8 +16,19 @@ node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 | DB_PATH | Absolute file path in persistent storage, e.g. /var/data/mart.sqlite. Never reuse a demo database. |
 | ADMIN_KEY | High-entropy staff secret, at least 32 characters. Rotate by replacing the secret and restarting. |
 | PHONE_KEY | Independent, stable secret of at least 32 characters. Protect it alongside backups. Changing it breaks identity continuity. |
-| TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_VERIFY_SID | Server credentials and Verify service SID. Required in production. Configure SMS routing, sender approval and spend controls with the provider. |
+| SMS_PROVIDER | Set textbelt for the free trial or twilio for Twilio Verify. Existing production installs without this variable retain Twilio. |
+| TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_VERIFY_SID | Server credentials and Verify service SID. Required only with Twilio. Configure SMS routing, sender approval and spend controls with the provider. |
 | TRUST_PROXY | Default 0. Use 1 only behind a trusted edge that sets the rightmost forwarded IP and blocks direct traffic. Otherwise limits may be shared by all users behind the proxy. |
+
+## Textbelt trial
+
+Set `MODE=production` and `SMS_PROVIDER=textbelt` in the **web service** environment. Keep DB_PATH, ADMIN_KEY, PHONE_KEY and HTTPS configured as above. The static frontend cannot deliver SMS. Restart the service. The shared free key is built in and the server never switches to a paid key. For local testing without real SMS use `npm run demo`.
+
+- Textbelt advertises one free SMS daily. Shared egress addresses, provider filtering and carrier restrictions can prevent delivery. Use a consenting recipient. The provider receives the phone number and message, including the short-lived code.
+- An accepted request does not prove handset delivery. A quota rejection returns 429. A service error returns 503. There is no alternate login or paid retry. Avoid requesting a second code during the trial.
+- To switch back, configure all three Twilio secrets and set SMS_PROVIDER to twilio before restarting. Do not rely on the trial for customer traffic.
+
+[Textbelt API](https://docs.textbelt.com/) · [Country coverage](https://textbelt.com/faq/) · [Free allowance](https://textbelt.com/)
 
 ## Render
 
@@ -52,7 +63,7 @@ For restoration, stop writes and stop the app. Preserve the original database di
 
 ## Release checks and limits
 
-- npm test runs isolated API tests, including a production configuration with a stubbed SMS endpoint. No SMS is sent. The tests use loopback ports 38477 and 38478.
+- npm test runs isolated API tests, including a production configuration with a stubbed SMS endpoint. No SMS is sent. The tests use loopback ports 38477, 38478 and 38479.
 - For browser tests, install Python Playwright and Chromium. Start a disposable local demo, then run python test.py. Set CHROMIUM if using an existing executable. Run python tests/admin.py with ADMIN_KEY set to the temporary demo key. The staff test writes sample inventory. Never run either test against a real store.
 - Before a commercial launch, verify provider delivery and spending limits, perform independent security and concurrency testing, configure a trusted edge and restrict staff access with an identity-aware proxy and MFA. The app uses a single shared staff key. Activity events distinguish roles, not individual employees.
 - Review privacy disclosures, retention and customer support procedures. The server keeps purchase records until the operator removes them. Phone identifiers are pseudonymous. Browser baskets persist on shared devices.

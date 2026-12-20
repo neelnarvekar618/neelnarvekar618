@@ -23,7 +23,11 @@ To reset, stop the local server and move the entire data directory to a safe loc
 
 - The browser handles filters, product details, favourites, recipes, basket and dialogs. Basket and favourites stay on the device. Order and stock records live on the server.
 - The API calculates totals using integer rupees, enforces ownership, reserves stock, and stores prices at purchase time. Checkout does not accept an arbitrary paid flag.
-- Demo mode permits simulated UPI/card approvals, declines, retries and refunds. Production enforces SMS verification through Twilio Verify and accepts counter payment only. There is no live acquiring bank, online gateway or automatic refund integration.
+- Demo mode permits simulated UPI/card approvals, declines, retries and refunds. Production enforces SMS verification through Textbelt or Twilio Verify and accepts counter payment only. There is no live acquiring bank, online gateway or automatic refund integration.
 - This is a single-instance web release. It has no native mobile apps or demonstrated capacity for ten lakh users.
 
 See [OPERATIONS.md](OPERATIONS.md) for deployment, restore and release checks. See [API.md](API.md) for contracts, data and order states.
+
+## Free SMS option
+
+The supplied Render blueprint and .env.example select **SMS_PROVIDER=textbelt**. This uses the free Textbelt key for a low-volume trial with Indian mobile numbers. The provider offers one free text per day. Delivery and shared-host quota are not guaranteed. See [OPERATIONS.md](OPERATIONS.md) before enabling real traffic. The local demo always uses 1234 without sending SMS.

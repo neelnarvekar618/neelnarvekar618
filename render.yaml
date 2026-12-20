@@ -22,9 +22,5 @@ services:
         generateValue: true
       - key: PHONE_KEY
         generateValue: true
-      - key: TWILIO_ACCOUNT_SID
-        sync: false
-      - key: TWILIO_AUTH_TOKEN
-        sync: false
-      - key: TWILIO_VERIFY_SID
-        sync: false
+      - key: SMS_PROVIDER
+        value: textbelt

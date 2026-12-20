@@ -16,6 +16,7 @@ test("production settings with stubbed SMS service", async (t) => {
       env: {
         ...process.env,
         MODE: "production",
+        SMS_PROVIDER: "twilio",
         DB_PATH: dir + "/prod.sqlite",
         PORT: "38478",
         HOST: "127.0.0.1",
