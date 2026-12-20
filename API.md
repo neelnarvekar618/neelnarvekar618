@@ -14,7 +14,7 @@ Use the same origin as the storefront. All POST requests require application/jso
 | POST /api/orders/change | Customer | code and status Cancelled, or code, status Reschedule and time. Only future Scheduled orders owned by the caller can change. |
 | POST /api/admin/login | Staff | key string. Sets a separate one-hour admin cookie. |
 | POST /api/admin/logout | Staff | Empty object. Invalidates staff session. |
-| GET /api/admin/dashboard | Staff | Up to 200 orders, active first, all products and latest 20 events. Refresh for changes. |
+| GET /api/admin/dashboard | Staff | Up to 200 orders, active first, all products and latest 100 events. Refresh for changes. |
 | POST /api/admin/stock | Staff | id, revision, stock and price. Rejects a stale revision. |
 | POST /api/admin/change | Staff | code and status. Valid next state or cancellation before collection. |
 
@@ -51,7 +51,7 @@ Errors carry a JSON error string. Handle 400 validation, 401 missing or expired 
 | lines | One row per order and product with quantity and unit price snapshot |
 | events | Timestamp, actor role, action and details for inventory and order changes |
 
-In production the server derives the customer ID with a keyed HMAC of the normalized phone number. The verification provider receives the number. The application holds it briefly for the pending challenge. Demo logins use random identities. Admin sessions are invalidated at process start. See schema.sql for constraints and indexes.
+In production the server derives the customer ID with a keyed HMAC of the normalized phone number. The verification provider receives the number. The application holds it briefly for the pending challenge. Demo logins use random identities. Admin sessions are invalidated at process start. See supabase/migrations/001_mart.sql for PostgreSQL and schema.sql for constraints and indexes.
 
 ### Textbelt mode
 

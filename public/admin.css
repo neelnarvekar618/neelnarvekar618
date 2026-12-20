@@ -167,3 +167,67 @@ p {
     padding: 10px;
   }
 }
+#tools select {
+  padding: 11px;
+  border-radius: 10px;
+  background: white;
+  color: inherit;
+  font: inherit;
+  border: 1px solid #d2dbcd;
+  max-width: 100%;
+  margin: 3px 0;
+}
+#summary {
+  font-weight: 650;
+  margin: 12px 0;
+}
+.badge {
+  display: inline-block;
+  border-radius: 24px;
+  background: #dff4df;
+  padding: 3px 9px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.low {
+  background: #ffedb5;
+  color: #784d08;
+}
+.out {
+  background: #ffe0d8;
+  color: #952d20;
+}
+.receive {
+  background: #f3f6e9;
+  color: #184930;
+}
+.product .thumb {
+  width: 70px;
+  min-width: 0;
+  aspect-ratio: 1;
+  flex: none;
+  background-size: 400%;
+}
+@media (max-width: 760px) {
+  .product {
+    gap: 10px;
+  }
+  .product div:nth-child(2) {
+    min-width: calc(100% - 82px);
+  }
+  .product input {
+    width: 78px;
+  }
+  .product {
+    padding: 14px;
+  }
+  .product label {
+    flex: 1;
+  }
+  .product button {
+    padding: 10px 8px;
+  }
+  #tools select {
+    font-size: 13px;
+  }
+}

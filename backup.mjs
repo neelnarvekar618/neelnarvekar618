@@ -1,5 +1,6 @@
 import { DatabaseSync, backup } from "node:sqlite";
 import { existsSync } from "node:fs";
+if(process.env.DATABASE_URL)throw Error("Use a PostgreSQL backup for Supabase")
 const src = process.env.DB_PATH,
   dest = process.argv[2];
 if (!src || !dest || existsSync(dest))

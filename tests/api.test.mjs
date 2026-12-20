@@ -13,6 +13,7 @@ function start(extra = {}) {
   return spawn(process.execPath, ["server.mjs"], {
     env: {
       ...process.env,
+      DATABASE_URL: process.env.TEST_DATABASE_URL||"",
       HOST: "127.0.0.1",
       MODE: "demo",
       PORT: "38477",

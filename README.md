@@ -1,12 +1,13 @@
 # MR MART Vashi | Full-stack pickup store
 
-Responsive storefront, Node.js HTTP API, SQLite database and staff dashboard for one grocery store. The public interview URL serves the earlier frontend. Run this branch to demonstrate the database and admin features.
+Responsive storefront, Node.js HTTP API, Supabase PostgreSQL backend with a local SQLite fallback and staff dashboard for one grocery store. The public interview URL serves the earlier frontend. Run this branch to demonstrate the database and admin features.
 
 ## Start the local demo
 
-Use Node.js 24.14 or newer in the 24.x series. The app has no npm runtime dependencies. Open a terminal in the extracted project directory.
+Use Node.js 24.14 or newer in the 24.x series. Install the locked dependencies first. Open a terminal in the extracted project directory.
 
 ```sh
+npm ci --ignore-scripts
 npm test
 npm run demo
 ```
@@ -26,8 +27,8 @@ To reset, stop the local server and move the entire data directory to a safe loc
 - Demo mode permits simulated UPI/card approvals, declines, retries and refunds. Production enforces SMS verification through Textbelt or Twilio Verify and accepts counter payment only. There is no live acquiring bank, online gateway or automatic refund integration.
 - This is a single-instance web release. It has no native mobile apps or demonstrated capacity for ten lakh users.
 
-See [OPERATIONS.md](OPERATIONS.md) for deployment, restore and release checks. See [API.md](API.md) for contracts, data and order states.
+For hosted inventory see [SUPABASE.md](SUPABASE.md). See [OPERATIONS.md](OPERATIONS.md) for deployment, restore and release checks. See [API.md](API.md) for contracts, data and order states.
 
 ## Free SMS option
 
-The supplied Render blueprint and .env.example select **SMS_PROVIDER=textbelt**. This uses the free Textbelt key for a low-volume trial with Indian mobile numbers. The provider offers one free text per day. Delivery and shared-host quota are not guaranteed. See [OPERATIONS.md](OPERATIONS.md) before enabling real traffic. The local demo always uses 1234 without sending SMS.
+The supplied Render blueprint and .env.example select **SMS_PROVIDER=textbelt**. This uses the free Textbelt key for a low-volume trial with Indian mobile numbers. The provider offers one free text per day. Delivery and shared-host quota are not guaranteed. For hosted inventory see [SUPABASE.md](SUPABASE.md). See [OPERATIONS.md](OPERATIONS.md) before enabling real traffic. The local demo always uses 1234 without sending SMS.

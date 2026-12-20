@@ -42,6 +42,24 @@
           placeholder="Search by code, product or status"
           aria-label="Filter current view"
         />
+        <div id="tools" hidden>
+          <select id="stockFilter" aria-label="Stock level">
+            <option value="all">All stock</option>
+            <option value="low">Low stock (1–5)</option>
+            <option value="out">Sold out</option>
+            <option value="available">In stock</option>
+          </select>
+          <select id="category" aria-label="Product category">
+            <option value="">All categories</option>
+            <option value="0">Vegetables</option>
+            <option value="1">Fruits</option>
+            <option value="2">Dairy &amp; eggs</option>
+            <option value="3">Bakery</option>
+            <option value="4">Staples</option>
+          </select>
+          <button id="export">Export CSV</button>
+          <p id="summary"></p>
+        </div>
         <div id="panel"></div>
       </section>
     </main>

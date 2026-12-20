@@ -1,14 +1,14 @@
 import { sendCode, matches } from "./textbelt.mjs";
 import { createServer } from "node:http";
-import { readFileSync, mkdirSync } from "node:fs";
-import { dirname } from "node:path";
+import { readFileSync } from "node:fs";
+
 import {
   randomBytes,
   createHash,
   createHmac,
   timingSafeEqual,
 } from "node:crypto";
-import { DatabaseSync } from "node:sqlite";
+import { one, all, run, atomic, close, postgres } from "./database.mjs";
 import seed from "./catalog.json" with { type: "json" };
 const env = process.env,
   demo = env.MODE === "demo",
@@ -19,7 +19,6 @@ const provider = demo ? "demo" : (env.SMS_PROVIDER ?? "twilio");
 if (!demo && !["textbelt", "twilio"].includes(provider))
   throw Error("Invalid SMS_PROVIDER");
 const required = [
-  "DB_PATH",
   "ADMIN_KEY",
   ...(demo ? [] : ["PHONE_KEY"]),
   ...(provider === "twilio"
@@ -40,29 +39,8 @@ if (
     !(demo && /^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(origin)))
 )
   throw Error("Use a canonical HTTPS origin or loopback demo URL");
-process.umask(0o077);
-mkdirSync(dirname(env.DB_PATH), { recursive: true });
-const db = new DatabaseSync(env.DB_PATH);
-db.exec(
-  "PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;",
-);
-const run = (sql, ...args) => db.prepare(sql).run(...args);
-const all = (sql, ...args) => db.prepare(sql).all(...args);
-const one = (sql, ...args) => db.prepare(sql).get(...args);
-function atomic(fn) {
-  db.exec("BEGIN IMMEDIATE");
-  try {
-    const result = fn();
-    db.exec("COMMIT");
-    return result;
-  } catch (err) {
-    db.exec("ROLLBACK");
-    throw err;
-  }
-}
 const hash = (x) => createHash("sha256").update(x).digest("hex");
-atomic(() => {
-  db.exec(read("schema.sql").toString());
+await atomic(async () => {
   const markers = {
     mode: env.MODE,
     version: "1",
@@ -70,24 +48,24 @@ atomic(() => {
     identity: demo ? "local" : hash(env.PHONE_KEY),
   };
   for (const [k, v] of Object.entries(markers)) {
-    run("INSERT OR IGNORE INTO settings VALUES(?,?)", k, v);
-    if (one("SELECT value FROM settings WHERE key=?", k).value !== v)
+    await run("INSERT INTO settings VALUES(?,?) ON CONFLICT DO NOTHING", k, v);
+    if ((await one("SELECT value FROM settings WHERE key=?", k)).value !== v)
       throw Error("Database mismatch: " + k);
   }
-  seed.forEach(([name, unit, price], id) =>
-    run(
-      "INSERT OR IGNORE INTO products(id,name,unit,price,stock) VALUES(?,?,?,?,?)",
+  for (const [id, [name, unit, price]] of seed.entries()) {
+    await run(
+      "INSERT INTO products(id,name,unit,price,stock) VALUES(?,?,?,?,?) ON CONFLICT DO NOTHING",
       id,
       name,
       unit,
       price,
       demo ? 50 : 0,
-    ),
-  );
-  db.exec("DELETE FROM sessions WHERE owner='admin'");
+    );
+  }
+  await run("DELETE FROM sessions WHERE owner='admin'");
 });
-const products = () =>
-  all("SELECT * FROM products ORDER BY id").map((p) => ({
+const products = async () =>
+  (await all("SELECT * FROM products ORDER BY id")).map((p) => ({
     ...p,
     category: seed[p.id][4],
     listPrice: seed[p.id][3],
@@ -96,8 +74,8 @@ const token = () => randomBytes(32).toString("hex");
 function check(ok, status = 400, message = "Invalid request") {
   if (!ok) throw Object.assign(Error(message), { http: status });
 }
-function log(actor, action, detail) {
-  run(
+async function log(actor, action, detail) {
+  await run(
     "INSERT INTO events(at,actor,action,detail) VALUES(?,?,?,?)",
     Date.now(),
     actor,
@@ -116,10 +94,15 @@ function limit(key, max, period = 60000) {
   }
   check(++b.count <= max, 429, "Too many requests. Please wait and try again.");
 }
+function purge() {
+  void run("DELETE FROM sessions WHERE expires<=?", Date.now()).catch(() =>
+    console.error("Session cleanup failed"),
+  );
+}
 setInterval(() => {
   for (const map of [limits, challenges])
     for (const [k, b] of map) if (b.until <= Date.now()) map.delete(k);
-  run("DELETE FROM sessions WHERE expires<=?", Date.now());
+  purge();
 }, 60000).unref();
 async function twilio(phone, code) {
   const op = code ? "VerificationCheck" : "Verifications";
@@ -155,7 +138,7 @@ async function twilio(phone, code) {
   }
   return result.status === (code ? "approved" : "pending");
 }
-function validSlot(t, except = "") {
+async function validSlot(t, except = "") {
   const now = Date.now(),
     hour = new Date(t + 19800000).getUTCHours();
   check(
@@ -169,19 +152,31 @@ function validSlot(t, except = "") {
     "Choose another pickup time.",
   );
   check(
-    one(
-      "SELECT count(*) n FROM orders WHERE slot=? AND status!='Cancelled' AND code!=?",
-      t,
-      except,
+    (
+      await one(
+        "SELECT count(*) n FROM orders WHERE slot=? AND status!='Cancelled' AND code!=?",
+        t,
+        except,
+      )
     ).n < 20,
     409,
     "Slot full. Choose another time.",
   );
 }
-function details(o) {
+async function detailedOrders(rows) {
+  if (!rows.length) return [];
+  const lines = await all(
+    "SELECT * FROM lines WHERE code IN (" + rows.map(() => "?").join(",") + ")",
+    ...rows.map((o) => o.code),
+  );
+  const groups = Map.groupBy(lines, (l) => l.code);
+  return Promise.all(rows.map((o) => details(o, groups.get(o.code) || [])));
+}
+async function details(o, lines) {
   const items = seed.map(() => 0),
     prices = seed.map(() => 0);
-  for (const l of all("SELECT * FROM lines WHERE code=?", o.code)) {
+  for (const l of lines ||
+    (await all("SELECT * FROM lines WHERE code=?", o.code))) {
     items[l.product] = l.qty;
     prices[l.product] = l.price;
   }
@@ -197,15 +192,15 @@ function details(o) {
     created: o.created,
   };
 }
-function place(owner, b) {
+async function place(owner, b) {
   check(typeof b.request === "string" && /^[a-z0-9-]{16,64}$/i.test(b.request));
-  const prior = one(
+  const prior = await one(
     "SELECT * FROM orders WHERE owner=? AND request=?",
     owner,
     b.request,
   );
   if (prior) {
-    const prev = details(prior);
+    const prev = await details(prior);
     check(
       b.time === prev.time &&
         b.method === prev.method &&
@@ -223,12 +218,12 @@ function place(owner, b) {
       b.items.every((v) => Number.isInteger(v) && v >= 0 && v <= 99) &&
       b.items.some(Boolean),
   );
-  validSlot(b.time);
-  const list = products(),
+  await validSlot(b.time);
+  const list = await products(),
     amount = list.reduce((sum, p) => sum + p.price * b.items[p.id], 0);
   check(b.amount === amount, 409, "Prices changed. Refresh your basket.");
   const code = randomBytes(6).toString("hex").toUpperCase();
-  run(
+  await run(
     "INSERT INTO orders VALUES(?,?,?,?,?,?,?,'Scheduled')",
     code,
     owner,
@@ -242,23 +237,27 @@ function place(owner, b) {
     const q = b.items[p.id];
     if (!q) continue;
     check(
-      run(
+      await run(
         "UPDATE products SET stock=stock-?, revision=revision+1 WHERE id=? AND stock>=?",
         q,
         p.id,
         q,
-      ).changes,
+      ),
       409,
       p.name + " has insufficient stock.",
     );
-    run("INSERT INTO lines VALUES(?,?,?,?)", code, p.id, q, p.price);
+    await run("INSERT INTO lines VALUES(?,?,?,?)", code, p.id, q, p.price);
   }
-  log("customer", "placed", { code, amount });
-  return details(one("SELECT * FROM orders WHERE code=?", code));
+  await log("customer", "placed", {
+    code,
+    amount,
+    movement: b.items.flatMap((q, id) => (q ? [{ id, delta: -q }] : [])),
+  });
+  return await details(await one("SELECT * FROM orders WHERE code=?", code));
 }
-function transition(owner, b, admin) {
+async function transition(owner, b, admin) {
   check(typeof b.code === "string");
-  const o = one("SELECT * FROM orders WHERE code=?", b.code);
+  const o = await one("SELECT * FROM orders WHERE code=?", b.code);
   check(o && (admin || o.owner === owner), 404, "Order unavailable.");
   const next = { Scheduled: "Packing", Packing: "Ready", Ready: "Collected" };
   if (!admin)
@@ -267,10 +266,11 @@ function transition(owner, b, admin) {
       409,
       "Order can no longer be changed.",
     );
+  const movement = [];
   if (b.status === "Reschedule") {
     check(!admin);
-    validSlot(b.time, o.code);
-    run("UPDATE orders SET slot=? WHERE code=?", b.time, o.code);
+    await validSlot(b.time, o.code);
+    await run("UPDATE orders SET slot=? WHERE code=?", b.time, o.code);
   } else {
     check(
       typeof b.status === "string" &&
@@ -280,17 +280,20 @@ function transition(owner, b, admin) {
       "Invalid order transition.",
     );
     if (b.status === "Cancelled")
-      for (const l of all("SELECT * FROM lines WHERE code=?", o.code))
-        run(
+      for (const l of await all("SELECT * FROM lines WHERE code=?", o.code)) {
+        movement.push({ id: l.product, delta: l.qty });
+        await run(
           "UPDATE products SET stock=stock+?,revision=revision+1 WHERE id=?",
           l.qty,
           l.product,
         );
-    run("UPDATE orders SET status=? WHERE code=?", b.status, o.code);
+      }
+    await run("UPDATE orders SET status=? WHERE code=?", b.status, o.code);
   }
-  log(admin ? "admin" : "customer", b.status, {
+  await log(admin ? "admin" : "customer", b.status, {
     code: o.code,
     from: o.status,
+    movement,
     slot: b.status === "Reschedule" ? b.time : o.slot,
   });
   return { ok: true };
@@ -311,18 +314,20 @@ async function api(req, res, path) {
       .find((x) => x.startsWith(cookie + "="))
       ?.slice(cookie.length + 1) || "",
   );
-  const owner = one(
-    "SELECT owner FROM sessions WHERE token=? AND expires>?",
-    sid,
-    Date.now(),
+  const owner = (
+    await one(
+      "SELECT owner FROM sessions WHERE token=? AND expires>?",
+      sid,
+      Date.now(),
+    )
   )?.owner;
   const logged = admin ? owner === "admin" : !!owner && owner !== "admin";
-  function session(id) {
+  async function session(id) {
     const raw = token(),
       ttl = id === "admin" ? 3600 : 86400;
-    run("DELETE FROM sessions WHERE token=?", sid);
+    await run("DELETE FROM sessions WHERE token=?", sid);
     if (id)
-      run(
+      await run(
         "INSERT INTO sessions VALUES(?,?,?)",
         hash(raw),
         id,
@@ -363,7 +368,8 @@ async function api(req, res, path) {
     check(b && typeof b === "object" && !Array.isArray(b));
   }
   const key = req.method + " " + path;
-  if (key === "GET /api/store") return { demo, logged, products: products() };
+  if (key === "GET /api/store")
+    return { demo, logged, products: await products() };
   if (key === "POST /api/otp") {
     limit("sms" + ip, demo ? 60 : 5, 600000);
     check(typeof b.phone === "string" && /^[6-9]\d{9}$/.test(b.phone));
@@ -435,24 +441,29 @@ async function api(req, res, path) {
     return session(null);
   check(logged, 401, "Log in to continue.");
   if (key === "GET /api/orders")
-    return all(
-      "SELECT * FROM orders WHERE owner=? ORDER BY created DESC LIMIT 30",
-      owner,
-    ).map(details);
+    return detailedOrders(
+      await all(
+        "SELECT * FROM orders WHERE owner=? ORDER BY created DESC LIMIT 30",
+        owner,
+      ),
+    );
   if (key === "POST /api/orders") return atomic(() => place(owner, b));
   if (key === "POST /api/orders/change" || key === "POST /api/admin/change")
     return atomic(() => transition(owner, b, admin));
   if (key === "GET /api/admin/dashboard")
     return {
       demo,
-      products: products(),
-      orders: all(
-        "SELECT * FROM orders ORDER BY (status IN ('Collected','Cancelled')), CASE WHEN status IN ('Collected','Cancelled') THEN -created ELSE slot END ASC LIMIT 200",
-      ).map(details),
-      events: all("SELECT * FROM events ORDER BY id DESC LIMIT 20"),
+      database: postgres ? "PostgreSQL" : "SQLite",
+      products: await products(),
+      orders: await detailedOrders(
+        await all(
+          "SELECT * FROM orders ORDER BY (status IN ('Collected','Cancelled')), CASE WHEN status IN ('Collected','Cancelled') THEN -created ELSE slot END ASC LIMIT 200",
+        ),
+      ),
+      events: await all("SELECT * FROM events ORDER BY id DESC LIMIT 100"),
     };
   if (key === "POST /api/admin/stock")
-    return atomic(() => {
+    return atomic(async () => {
       check(
         [b.stock, b.id, b.revision, b.price].every(Number.isSafeInteger) &&
           b.stock >= 0 &&
@@ -460,18 +471,30 @@ async function api(req, res, path) {
           b.price >= 1 &&
           b.price <= 100000,
       );
+      const old = await one(
+        "SELECT stock,price FROM products WHERE id=?",
+        b.id,
+      );
+      check(old, 404, "Unknown product");
       check(
-        run(
+        await run(
           "UPDATE products SET price=?,stock=?,revision=revision+1 WHERE id=? AND revision=?",
           b.price,
           b.stock,
           b.id,
           b.revision,
-        ).changes,
+        ),
         409,
         "Stock changed. Refresh before editing.",
       );
-      log("admin", "stock", { id: b.id, stock: b.stock, price: b.price });
+      await log("admin", "stock", {
+        id: b.id,
+        stock: b.stock,
+        price: b.price,
+        before: old.stock,
+        previousPrice: old.price,
+        movement: [{ id: b.id, delta: b.stock - old.stock }],
+      });
       return { ok: true };
     });
   check(false, 404);
@@ -511,7 +534,7 @@ const server = createServer(async (req, res) => {
   try {
     let path = new URL(req.url, origin).pathname;
     if (path === "/healthz") {
-      one("SELECT 1");
+      await one("SELECT 1");
       return res.end('{"ok":true}');
     }
     if (path.startsWith("/api/"))
@@ -534,4 +557,4 @@ server.listen(port, env.HOST || "0.0.0.0", () =>
   console.log("MR MART", env.MODE, origin),
 );
 for (const signal of ["SIGTERM", "SIGINT"])
-  process.once(signal, () => server.close(() => db.close()));
+  process.once(signal, () => server.close(() => close()));

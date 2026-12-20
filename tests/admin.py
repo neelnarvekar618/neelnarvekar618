@@ -18,6 +18,23 @@ with sync_playwright() as p:
         a.click('text=Inventory')
         assert a.locator('article input').nth(1).input_value()=='27'
         assert a.evaluate('document.body.scrollWidth<=innerWidth')
+        a.fill('#search','MR-001')
+        assert a.locator('article').count()==1
+        a.once('dialog',lambda d:d.accept('4'))
+        a.click('.receive')
+        assert a.locator('article input').nth(1).input_value()=='31'
+        with a.expect_download() as download:
+            a.click('#export')
+        assert 'Vine Tomatoes' in download.value.path().read_text()
+        assert 'Bananas' not in download.value.path().read_text()
+        a.fill('#search','')
+        a.select_option('#stockFilter','out')
+        assert a.locator('article.product').count()==0
+        a.select_option('#stockFilter','all')
+        a.select_option('#category','1')
+        assert a.locator('article.product').count()==6
+        a.select_option('#category','')
+        if os.getenv('CAPTURE'):a.screenshot(path='/tmp/mart'+str(w)+'.png')
         a.click('text=Activity')
         a.wait_for_selector('article')
         a.click('#out')

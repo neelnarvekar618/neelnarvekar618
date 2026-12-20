@@ -2,22 +2,18 @@ services:
   - type: web
     name: mr-mart-fullstack
     runtime: node
-    plan: starter
-    buildCommand: npm test
+    plan: free
+    buildCommand: npm ci --ignore-scripts && npm test
     startCommand: node server.mjs
     healthCheckPath: /healthz
     autoDeployTrigger: "off"
-    disk:
-      name: mart-storage
-      mountPath: /var/data
-      sizeGB: 1
     envVars:
       - key: NODE_VERSION
         value: "24"
       - key: MODE
         value: production
-      - key: DB_PATH
-        value: /var/data/mart.sqlite
+      - key: DATABASE_URL
+        sync: false
       - key: ADMIN_KEY
         generateValue: true
       - key: PHONE_KEY

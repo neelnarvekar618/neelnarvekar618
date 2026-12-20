@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+delete process.env.DATABASE_URL;
 process.env.MODE = "demo";
 process.env.HOST = "127.0.0.1";
 process.env.DB_PATH = "./data/demo.sqlite";

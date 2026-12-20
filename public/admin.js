@@ -34,6 +34,7 @@ async function load() {
   $("mode").textContent = data.demo
     ? "DEMO · SIMULATED PAYMENTS"
     : "VASHI · PAY AT PICKUP";
+  $("mode").textContent += " · " + data.database;
   draw();
 }
 function draw() {
@@ -53,16 +54,37 @@ function draw() {
     .querySelectorAll("nav button")
     .forEach((b) => b.classList.toggle("active", b.dataset.view === view));
   let rows = [];
-  if (view === "inventory")
-    rows = products.map(
+  $("tools").hidden = view !== "inventory";
+  if (view === "inventory") {
+    const list = filtered();
+    $("summary").textContent =
+      list.length +
+      " products · " +
+      list.reduce((s, p) => s + p.stock, 0) +
+      " packs · ₹" +
+      list.reduce((s, p) => s + p.stock * p.price, 0).toLocaleString("en-IN") +
+      " retail value";
+    rows = list.map(
       (p) =>
-        `<article><div><b>${p.name}</b><p>${p.unit} · ${p.stock <= 5 ? "Low stock" : "In stock"}</p></div><label>Price ₹<input type=number min=1 max=100000 value="${p.price}"></label><label>Available<input type=number min=0 max=100000 value="${p.stock}"></label><button data-item="${p.id}">Save</button></article>`,
+        `<article class="product"><div class="thumb" aria-hidden="true" style="background-image:url(${p.id < 8 ? "mart" : "more"}.webp);background-position:${((p.id % 4) * 100) / 3}% ${((p.id < 8 ? Math.floor(p.id / 4) + 2 : Math.floor((p.id - 8) / 4)) * 100) / 3}%"></div><div><small>SKU ${sku(p.id)}</small><p><b>${p.name}</b> · ${p.unit}</p><span class="badge ${p.stock === 0 ? "out" : p.stock <= 5 ? "low" : ""}">${p.stock === 0 ? "Sold out" : p.stock <= 5 ? "Low stock" : "In stock"}</span></div><label>Price ₹<input aria-label="Price for ${p.name}" type=number min=1 max=100000 value="${p.price}"></label><label>Available<input aria-label="Stock for ${p.name}" type=number min=0 max=100000 value="${p.stock}"></label><button data-item="${p.id}">Save</button><button class="receive" data-receive="${p.id}">+ Receive</button></article>`,
     );
-  if (view === "activity")
-    rows = events.map(
-      (e) =>
-        `<article><div><small>${e.actor} · ${stamp(e.at)}</small><p>${e.action}</p></div><div>${escapeText(e.detail)}</div></article>`,
-    );
+  }
+  if (view === "activity") {
+    rows = events.map((e) => {
+      const d = JSON.parse(e.detail);
+      const movement = (d.movement || [])
+        .map(
+          ({ id, delta }) =>
+            products[id].name + " " + (delta > 0 ? "+" : "") + delta,
+        )
+        .join(" · ");
+      const description =
+        e.action === "stock"
+          ? `${products[d.id].name} · ${d.before ?? "—"} → ${d.stock} packs · ₹${d.price}`
+          : "MR–" + d.code;
+      return `<article><div><small>${e.actor} · ${stamp(e.at)} IST</small><p><b>${e.action}</b> · ${escapeText(description)}</p></div><div>${escapeText(movement)}</div></article>`;
+    });
+  }
   if (view === "queue")
     rows = orders.map((o) => {
       const next = {
@@ -78,11 +100,13 @@ function draw() {
   const query = $("search").value.toLowerCase();
   $("panel").innerHTML =
     rows
-      .filter((row) =>
-        row
-          .replace(/<[^>]*>/g, " ")
-          .toLowerCase()
-          .includes(query),
+      .filter(
+        (row) =>
+          view === "inventory" ||
+          row
+            .replace(/<[^>]*>/g, " ")
+            .toLowerCase()
+            .includes(query),
       )
       .join("") || "<article>No matching records.</article>";
 }
@@ -115,7 +139,21 @@ $("panel").onclick = async (e) => {
   if (!b) return;
   b.disabled = true;
   try {
-    const { item, code, status } = b.dataset;
+    const { item, code, status, receive } = b.dataset;
+    if (receive !== undefined) {
+      const input = b.parentElement.querySelectorAll("input")[1];
+      const count = prompt("How many packs arrived?");
+      if (count === null) return;
+      if (
+        !/^[1-9]\d{0,4}$/.test(count) ||
+        !Number.isInteger(input.valueAsNumber) ||
+        input.valueAsNumber + Number(count) > 100000
+      )
+        throw Error("Enter a positive whole number within the stock limit.");
+      input.valueAsNumber += Number(count);
+      $("notice").textContent = "Review the new count and click Save.";
+      return;
+    }
     if (item !== undefined) {
       const [price, stock] = b.parentElement.querySelectorAll("input");
       await request("stock", {
@@ -168,3 +206,46 @@ document.querySelectorAll("nav button").forEach(
 load().catch((e) => {
   if ($("login").hidden) error(e);
 });
+
+function sku(i) {
+  return "MR-" + String(i + 1).padStart(3, "0");
+}
+function filtered() {
+  const q = $("search").value.trim().toLowerCase(),
+    c = $("category").value;
+  return data.products.filter(
+    (p) =>
+      (!c || +c === p.category) &&
+      (p.name + " " + sku(p.id)).toLowerCase().includes(q) &&
+      {
+        all: true,
+        out: p.stock === 0,
+        low: p.stock > 0 && p.stock <= 5,
+        available: p.stock > 0,
+      }[$("stockFilter").value],
+  );
+}
+$("category").onchange = $("stockFilter").onchange = draw;
+$("export").onclick = () => {
+  const rows = [
+    ["SKU", "Product", "Pack", "Price INR", "Available", "Retail value INR"],
+    ...filtered().map((p) => [
+      sku(p.id),
+      p.name,
+      p.unit,
+      p.price,
+      p.stock,
+      p.stock * p.price,
+    ]),
+  ];
+  const csv = rows
+    .map((r) =>
+      r.map((v) => '"' + String(v).replaceAll('"', '""') + '"').join(","),
+    )
+    .join("\r\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+  a.download = "MR-Mart-Inventory.csv";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+};
