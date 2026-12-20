@@ -10,8 +10,8 @@
   /><link rel="stylesheet" href="styles.css" />
   <body>
     <div class="bar row">
-      <i data-i="store"></i>Free store pickup in Vashi &nbsp; • &nbsp; Pay when
-      you collect
+      <i data-i="store"></i>Demo store &nbsp; • &nbsp; Free pickup in Vashi
+      &nbsp; • &nbsp; Pay at pickup
     </div>
     <header>
       <div class="brand">
@@ -49,6 +49,13 @@
       </button>
     </header>
     <main>
+      <nav>
+        <button onclick="home()">Home</button
+        ><button onclick="filter('All')">Shop all</button
+        ><button onclick="filter('Deals')">Offers</button
+        ><button onclick="orders()">My pickups</button
+        ><button onclick="help()">Help</button>
+      </nav>
       <section class="hero">
         <div class="tag"><i data-i="store"></i> CLICK & COLLECT</div>
         <h1>Shop online.<br />Pick up in store.</h1>
@@ -76,8 +83,38 @@
           <h2 id="title">Today’s picks</h2>
           <button id="reset" onclick="filter('All')"></button>
         </div>
+        <div class="row between controls">
+          <span id="matches" aria-live="polite"></span
+          ><select aria-label="Sort products" id="sort" onchange="render()">
+            <option value="">Featured</option>
+            <option value="asc">Price low to high</option>
+            <option value="desc">Price high to low</option>
+            <option value="save">Biggest saving</option>
+          </select>
+        </div>
         <div id="grid" class="grid"></div>
       </section>
+      <section id="bundles">
+        <div class="heading">
+          <h2>Shop a recipe</h2>
+          <p>Get the ingredients in one tap.</p>
+        </div>
+        <div id="kits"></div>
+      </section>
+      <section class="band">
+        <div>
+          <h2>From shelf to pickup</h2>
+          <p>Reserve a slot, collect your bag and pay at the counter.</p>
+        </div>
+        <button class="pill" onclick="how()">
+          Pickup guide <i data-i="arrow"></i>
+        </button>
+      </section>
+      <div class="bottom row">
+        <button onclick="help()">FAQs</button
+        ><button onclick="orders()">Order history</button
+        ><button onclick="privacy()">Privacy & storage</button>
+      </div>
       <footer class="row between">
         <b>MR MART &nbsp; / &nbsp; Vashi, Navi Mumbai</b
         ><span

@@ -706,3 +706,169 @@ select {
     font-size: 18px;
   }
 }
+nav,
+.bottom {
+  display: flex;
+  gap: 28px;
+  align-items: center;
+  justify-content: center;
+  padding: 15px 0;
+  margin-bottom: 20px;
+  border-block: 1px solid #e7ede7;
+}
+nav button:hover,
+.bottom button:hover {
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+.extra {
+  background-image: url(more.webp);
+}
+.detail {
+  width: 100%;
+  text-align: left;
+}
+.detail:hover h3 {
+  color: #13764c;
+}
+.controls {
+  margin-bottom: 16px;
+  font-size: 14px;
+}
+.controls select {
+  width: auto;
+  margin: 0;
+  padding: 9px;
+  border-radius: 22px;
+  border-color: #dce4de;
+}
+.searching .hero,
+.searching .cats,
+.searching .hero + .heading,
+.searching #bundles {
+  display: none;
+}
+#shop {
+  scroll-margin-top: 15px;
+}
+.big .pic {
+  width: 48%;
+  margin: auto;
+}
+.big .row {
+  margin: 16px 0;
+}
+#kits {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+}
+.kit,
+.band {
+  border-radius: 22px;
+  padding: 24px;
+  background: #fff1d3;
+}
+.kit:nth-child(2) {
+  background: #e9f4d9;
+}
+.kit:last-child {
+  background: #ffe6dc;
+}
+.kit p {
+  min-height: 70px;
+  margin: 10px 0;
+}
+.kit .pic {
+  width: 28%;
+}
+.kit .row {
+  justify-content: center;
+  margin-bottom: 16px;
+}
+.band {
+  margin: 34px 0;
+  color: white;
+  background: #00452e;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.band .pill {
+  background: #ffe798;
+  color: #073929;
+}
+details {
+  border-bottom: 1px solid #d8e4da;
+  padding: 16px 0;
+}
+summary {
+  font-weight: 700;
+  cursor: pointer;
+}
+details p {
+  margin: 10px 0;
+}
+#fav.on {
+  color: #d74523;
+}
+@media (max-width: 900px) {
+  #kits {
+    grid-template-columns: 1fr;
+  }
+  .kit .pic {
+    width: 70px;
+  }
+  .kit p {
+    min-height: 0;
+  }
+  .band {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .tile {
+    font-size: 12px;
+  }
+}
+@media (max-width: 680px) {
+  nav,
+  .bottom {
+    font-size: 12px;
+    gap: 0;
+    justify-content: space-between;
+    margin-bottom: 14px;
+    padding: 10px 0;
+  }
+  .tile {
+    font-size: 10px;
+  }
+  .controls {
+    font-size: 12px;
+  }
+  .bar {
+    font-size: 10px;
+  }
+  .detail h3 {
+    min-height: 38px;
+  }
+  .big .pic {
+    width: 44%;
+  }
+  .band p {
+    margin-top: 10px;
+  }
+  .kit .pic {
+    width: 27%;
+  }
+}
+@media (max-width: 370px) {
+  nav,
+  .bottom {
+    font-size: 11px;
+  }
+  .bar,
+  .tile {
+    font-size: 9px;
+  }
+}

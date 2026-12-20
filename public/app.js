@@ -21,7 +21,7 @@ document
 const $ = (x) => document.getElementById(x),
   q = $("q"),
   m = $("modal"),
-  C = ["Vegetables", "Fruits", "Dairy", "Bakery", "Staples"],
+  C = ["Vegetables", "Fruits", "Dairy & eggs", "Bakery", "Staples"],
   P = [
     ["Vine Tomatoes", "500 g", 32, 40, 0],
     ["Robusta Bananas", "6 pcs", 48, 60, 1],
@@ -32,6 +32,50 @@ const $ = (x) => document.getElementById(x),
     ["Basmati Rice", "1 kg", 145, 0, 4],
     ["Brown Eggs", "6 pcs", 72, 0, 2],
   ];
+P.push(
+  ["Table Potatoes", "1 kg", 38, 45, 0],
+  ["Red Onions", "1 kg", 46, 0, 0],
+  ["Carrots", "500 g", 34, 40, 0],
+  ["Cucumbers", "500 g", 29, 0, 0],
+  ["Green Grapes", "500 g", 75, 90, 1],
+  ["Sweet Oranges", "1 kg", 96, 120, 1],
+  ["Ripe Mangoes", "2 pcs", 140, 0, 1],
+  ["Watermelon Wedges", "500 g", 42, 0, 1],
+  ["Fresh Paneer", "200 g", 94, 110, 2],
+  ["Plain Curd", "400 g", 44, 0, 2],
+  ["Butter Croissants", "2 pcs", 89, 0, 3],
+  ["Chocolate Muffins", "2 pcs", 72, 90, 3],
+  ["Yellow Moong Dal", "500 g", 76, 0, 4],
+  ["Whole Wheat Atta", "1 kg", 58, 65, 4],
+  ["Cashew Nuts", "200 g", 195, 0, 4],
+  ["Green Peas", "250 g", 39, 50, 0],
+);
+const notes = [
+  "Slice for salads or cook down into a rich gravy.",
+  "A mellow breakfast fruit. Peel and freeze for smoothies.",
+  "Keep chilled. Serve with breakfast or use for chai.",
+  "Toast with butter or layer with sliced vegetables. Contains wheat.",
+  "Steam the florets and slice the stems for a stir-fry.",
+  "Crisp and sweet. Keep in the fridge for a cool snack.",
+  "Rinse before cooking for fluffy, separate grains.",
+  "Store chilled. Cook thoroughly before serving.",
+  "Roast with spices or mash into a filling for parathas.",
+  "A sharp, savoury base for curries. Store somewhere dry.",
+  "Grate into salads or cook with peas and cumin.",
+  "Slice just before serving to keep the crunch.",
+  "Chill and rinse before serving.",
+  "Juice for breakfast or peel for a quick snack.",
+  "Blend with curd for a thick mango lassi.",
+  "Keep refrigerated and serve chilled.",
+  "Soft cubes for tikka and curries. Contains milk.",
+  "Serve with rice or whisk with cucumber for raita. Contains milk.",
+  "Warm briefly before serving. Contains wheat and dairy.",
+  "A cocoa-rich teatime treat. Contains wheat, eggs and milk.",
+  "Use with rice for a comforting bowl of khichdi.",
+  "Knead with warm water for soft rotis. Contains gluten.",
+  "Blend into a creamy gravy. Contains tree nuts.",
+  "Stir into pulao or pair with paneer.",
+];
 let cart = {},
   saved = [],
   cat = "All",
@@ -42,6 +86,14 @@ try {
   [cart, saved] = JSON.parse(localStorage.mrmartVashi) || [{}, []];
 } catch {}
 function pic(i) {
+  if (i >= 8)
+    return (
+      '<div class="pic extra" style="background-position:' +
+      ((i % 4) * 100) / 3 +
+      "% " +
+      (Math.floor((i - 8) / 4) * 100) / 3 +
+      '%"></div>'
+    );
   return (
     '<div class=pic style="background-position:' +
     ((i % 4) * 100) / 3 +
@@ -105,55 +157,71 @@ function render() {
         ? "Saved items"
         : cat;
   $("reset").textContent = cat === "All" && !q.value ? "" : "Show all";
+  let ids = P.map((p, i) => i);
+  const rank = (i) =>
+    ({ asc: P[i][2], desc: -P[i][2], save: Math.min(0, P[i][2] - P[i][3]) })[
+      $("sort").value
+    ] || 0;
+  ids.sort((a, b) => rank(a) - rank(b));
   $("grid").innerHTML =
-    P.map(([name, unit, price, old, c], i) => {
-      if (
-        !(
-          cat === "All" ||
-          cat === C[c] ||
-          (cat === "Saved" && saved.includes(i))
-        ) ||
-        !(name + " " + C[c])
-          .toLowerCase()
-          .includes(q.value.trim().toLowerCase())
-      )
-        return "";
-      return (
-        "<article>" +
-        (old
-          ? "<span class=discount>" +
-            Math.round(100 - (price / old) * 100) +
-            "% OFF</span>"
-          : "") +
-        '<button class="heart ' +
-        (saved.includes(i) ? "on" : "") +
-        '" aria-label="Save ' +
-        name +
-        '" aria-pressed="' +
-        saved.includes(i) +
-        '" onclick="save(' +
-        i +
-        ')">' +
-        icon("heart") +
-        "</button>" +
-        pic(i) +
-        "<h3>" +
-        name +
-        "</h3><small>" +
-        unit +
-        '</small><div class="row between"><strong>₹' +
-        price +
-        (old ? " <s>₹" + old + "</s>" : "") +
-        "</strong>" +
-        step(i) +
-        "</div></article>"
-      );
-    }).join("") ||
+    ids
+      .map((i) => {
+        const [name, unit, price, old, c] = P[i];
+        if (
+          !(
+            cat === "All" ||
+            (cat === "Deals" && old) ||
+            cat === C[c] ||
+            (cat === "Saved" && saved.includes(i))
+          ) ||
+          !(name + " " + C[c])
+            .toLowerCase()
+            .includes(q.value.trim().toLowerCase())
+        )
+          return "";
+        return (
+          "<article>" +
+          (old
+            ? "<span class=discount>" +
+              Math.round(100 - (price / old) * 100) +
+              "% OFF</span>"
+            : "") +
+          '<button class="heart ' +
+          (saved.includes(i) ? "on" : "") +
+          '" aria-label="Save ' +
+          name +
+          '" aria-pressed="' +
+          saved.includes(i) +
+          '" onclick="save(' +
+          i +
+          ')">' +
+          icon("heart") +
+          "</button>" +
+          '<button class=detail onclick="detail(' +
+          i +
+          ')">' +
+          pic(i) +
+          "<h3>" +
+          name +
+          "</h3></button><small>" +
+          unit +
+          '</small><div class="row between"><strong>₹' +
+          price +
+          (old ? " <s>₹" + old + "</s>" : "") +
+          "</strong>" +
+          step(i) +
+          "</div></article>"
+        );
+      })
+      .join("") ||
     "<div class=empty>" +
       (cat === "Saved"
         ? "Tap a heart to save a grocery item."
         : "No groceries matched your search.") +
       "<button class=pill onclick=\"filter('All')\">Browse all</button></div>";
+  $("matches").textContent =
+    $("grid").querySelectorAll("article").length + " products";
+  document.body.classList.toggle("searching", !!q.value);
   try {
     localStorage.mrmartVashi = JSON.stringify([cart, saved]);
   } catch {}
@@ -165,7 +233,10 @@ function save(i) {
 function change(i, d) {
   cart[i] = (cart[i] || 0) + d;
   render();
-  if (m.open) basket();
+  if (m.open) {
+    if (m.dataset.detail) detail(+m.dataset.detail - 1);
+    else basket();
+  }
 }
 function jump() {
   $("shop").scrollIntoView({ behavior: "smooth" });
@@ -179,6 +250,7 @@ function filter(c) {
 q.oninput = () => {
   cat = "All";
   render();
+  window.scrollTo(0, 0);
 };
 q.onkeydown = (e) => {
   if (e.key === "Enter") {
@@ -187,6 +259,7 @@ q.onkeydown = (e) => {
   }
 };
 function show(t, html) {
+  delete m.dataset.detail;
   m.innerHTML =
     '<div class="row between"><h2 id=mt>' +
     t +
@@ -285,3 +358,115 @@ function finish() {
   render();
 }
 render();
+function home() {
+  q.value = "";
+  cat = "All";
+  $("sort").value = "";
+  render();
+  window.scrollTo(0, 0);
+}
+function detail(i) {
+  const [name, unit, price, old, c] = P[i];
+  show(
+    name,
+    "<div class=big>" +
+      pic(i) +
+      "<small>" +
+      C[c] +
+      " · " +
+      unit +
+      "</small><p>" +
+      notes[i] +
+      '</p><div class="row between"><strong>₹' +
+      price +
+      (old ? " <s>₹" + old + "</s>" : "") +
+      "</strong>" +
+      step(i) +
+      '</div></div><button class=pill onclick="basket()">View basket · ₹' +
+      sum +
+      "</button>",
+  );
+  m.dataset.detail = i + 1;
+}
+const kits = [
+  [
+    "Mango lassi",
+    [14, 17],
+    "Blend mango flesh with chilled curd and a splash of water. Serve over ice.",
+  ],
+  [
+    "Vegetable pulao",
+    [6, 10, 23],
+    "Sauté diced carrots and peas in oil with cumin. Add rinsed rice and cook with water until fluffy.",
+  ],
+  [
+    "Paneer sandwich",
+    [3, 16, 0],
+    "Layer sliced paneer and tomato between two slices of bread. Season and toast until golden.",
+  ],
+];
+$("kits").innerHTML = kits
+  .map(
+    ([name, ids, copy], i) =>
+      "<div class=kit><div class=row>" +
+      ids.map(pic).join("") +
+      "</div><h3>" +
+      name +
+      "</h3><p>" +
+      copy +
+      '</p><button class=pill onclick="bundle(' +
+      i +
+      ')">Add ingredients · ₹' +
+      ids.reduce((a, id) => a + P[id][2], 0) +
+      "</button></div>",
+  )
+  .join("");
+function bundle(i) {
+  for (const id of kits[i][1]) cart[id] = (cart[id] || 0) + 1;
+  render();
+  basket();
+}
+function help() {
+  show(
+    "Shopping help",
+    [
+      [
+        "Is this the official store?",
+        "This is an independent design demo for MR MART Vashi. Products, times and prices are examples. No orders are sent.",
+      ],
+      [
+        "How do I collect my groceries?",
+        "In this concept, select a slot and show your confirmation code at the Vashi pickup counter. You would pay when collecting.",
+      ],
+      [
+        "Which times can I select?",
+        "The demo offers half-hour slots from 9 am to 8:30 pm IST over the next 48 hours, with at least 30 minutes for packing.",
+      ],
+      [
+        "What comes with a recipe?",
+        "Each recipe adds one pack of each pictured grocery. Pantry basics such as salt, spices and oil are excluded.",
+      ],
+      [
+        "Where is my basket saved?",
+        "This browser stores your shopping activity on this device when local storage is available.",
+      ],
+    ]
+      .map(
+        ([a, b]) =>
+          "<details><summary>" + a + "</summary><p>" + b + "</p></details>",
+      )
+      .join(""),
+  );
+}
+function privacy() {
+  show(
+    "Privacy & storage",
+    "<p>This demo stores basket contents, favourites and pickup history in this browser. It does not request payment details, names or phone numbers. Clearing site data removes your saved activity.</p>",
+  );
+}
+function orders() {
+  show(
+    "My pickups",
+    "<p>Demo pickups on this device will appear here.</p>" + shopBtn,
+  );
+}
