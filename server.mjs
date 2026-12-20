@@ -1,0 +1,531 @@
+import { createServer } from "node:http";
+import { readFileSync, mkdirSync } from "node:fs";
+import { dirname } from "node:path";
+import {
+  randomBytes,
+  createHash,
+  createHmac,
+  timingSafeEqual,
+} from "node:crypto";
+import { DatabaseSync } from "node:sqlite";
+import seed from "./catalog.json" with { type: "json" };
+const env = process.env,
+  demo = env.MODE === "demo",
+  port = Number(env.PORT || 3000),
+  origin = env.PUBLIC_ORIGIN || env.RENDER_EXTERNAL_URL;
+const read = (name) => readFileSync(new URL(name, import.meta.url));
+const required = [
+  "DB_PATH",
+  "ADMIN_KEY",
+
+  ...(demo
+    ? []
+    : [
+        "PHONE_KEY",
+        "TWILIO_ACCOUNT_SID",
+        "TWILIO_AUTH_TOKEN",
+        "TWILIO_VERIFY_SID",
+      ]),
+];
+for (const k of required) if (!env[k]?.trim()) throw Error("Missing " + k);
+if (
+  !["production", "demo"].includes(env.MODE) ||
+  env.ADMIN_KEY.length < 32 ||
+  (!demo && (env.PHONE_KEY.length < 32 || env.PHONE_KEY === env.ADMIN_KEY))
+)
+  throw Error("Check MODE and independent key lengths");
+if (
+  !origin ||
+  new URL(origin).origin !== origin ||
+  (!origin.startsWith("https://") &&
+    !(demo && /^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(origin)))
+)
+  throw Error("Use a canonical HTTPS origin or loopback demo URL");
+process.umask(0o077);
+mkdirSync(dirname(env.DB_PATH), { recursive: true });
+const db = new DatabaseSync(env.DB_PATH);
+db.exec(
+  "PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;",
+);
+const run = (sql, ...args) => db.prepare(sql).run(...args);
+const all = (sql, ...args) => db.prepare(sql).all(...args);
+const one = (sql, ...args) => db.prepare(sql).get(...args);
+function atomic(fn) {
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const result = fn();
+    db.exec("COMMIT");
+    return result;
+  } catch (err) {
+    db.exec("ROLLBACK");
+    throw err;
+  }
+}
+const hash = (x) => createHash("sha256").update(x).digest("hex");
+atomic(() => {
+  db.exec(read("schema.sql").toString());
+  const markers = {
+    mode: env.MODE,
+    version: "1",
+    catalog: hash(JSON.stringify(seed)),
+    identity: demo ? "local" : hash(env.PHONE_KEY),
+  };
+  for (const [k, v] of Object.entries(markers)) {
+    run("INSERT OR IGNORE INTO settings VALUES(?,?)", k, v);
+    if (one("SELECT value FROM settings WHERE key=?", k).value !== v)
+      throw Error("Database mismatch: " + k);
+  }
+  seed.forEach(([name, unit, price], id) =>
+    run(
+      "INSERT OR IGNORE INTO products(id,name,unit,price,stock) VALUES(?,?,?,?,?)",
+      id,
+      name,
+      unit,
+      price,
+      demo ? 50 : 0,
+    ),
+  );
+  db.exec("DELETE FROM sessions WHERE owner='admin'");
+});
+const products = () =>
+  all("SELECT * FROM products ORDER BY id").map((p) => ({
+    ...p,
+    category: seed[p.id][4],
+    listPrice: seed[p.id][3],
+  }));
+const token = () => randomBytes(32).toString("hex");
+function check(ok, status = 400, message = "Invalid request") {
+  if (!ok) throw Object.assign(Error(message), { http: status });
+}
+function log(actor, action, detail) {
+  run(
+    "INSERT INTO events(at,actor,action,detail) VALUES(?,?,?,?)",
+    Date.now(),
+    actor,
+    action,
+    JSON.stringify(detail),
+  );
+}
+const limits = new Map(),
+  challenges = new Map();
+function limit(key, max, period = 60000) {
+  const now = Date.now();
+  let b = limits.get(key);
+  if (!b || b.until <= now) {
+    b = { until: now + period, count: 0 };
+    limits.set(key, b);
+  }
+  check(++b.count <= max, 429, "Too many requests. Please wait and try again.");
+}
+setInterval(() => {
+  for (const map of [limits, challenges])
+    for (const [k, b] of map) if (b.until <= Date.now()) map.delete(k);
+  run("DELETE FROM sessions WHERE expires<=?", Date.now());
+}, 60000).unref();
+async function twilio(phone, code) {
+  const op = code ? "VerificationCheck" : "Verifications";
+  let result;
+  try {
+    const r = await fetch(
+      "https://verify.twilio.com/v2/Services/" +
+        encodeURIComponent(env.TWILIO_VERIFY_SID) +
+        "/" +
+        op,
+      {
+        method: "POST",
+        redirect: "error",
+        signal: AbortSignal.timeout(9000),
+        headers: {
+          Authorization:
+            "Basic " +
+            Buffer.from(
+              env.TWILIO_ACCOUNT_SID + ":" + env.TWILIO_AUTH_TOKEN,
+            ).toString("base64"),
+        },
+        body: new URLSearchParams({
+          To: "+91" + phone,
+          ...(code ? { Code: code } : { Channel: "sms" }),
+        }),
+      },
+    );
+    if (code && r.status === 404) return false;
+    if (!r.ok) throw Error();
+    result = await r.json();
+  } catch {
+    check(false, 503, "SMS verification unavailable. Try again later.");
+  }
+  return result.status === (code ? "approved" : "pending");
+}
+function validSlot(t, except = "") {
+  const now = Date.now(),
+    hour = new Date(t + 19800000).getUTCHours();
+  check(
+    Number.isSafeInteger(t) &&
+      t % 1800000 === 0 &&
+      t >= now + 1800000 &&
+      t < now + 172800000 &&
+      hour >= 9 &&
+      hour < 21,
+    409,
+    "Choose another pickup time.",
+  );
+  check(
+    one(
+      "SELECT count(*) n FROM orders WHERE slot=? AND status!='Cancelled' AND code!=?",
+      t,
+      except,
+    ).n < 20,
+    409,
+    "Slot full. Choose another time.",
+  );
+}
+function details(o) {
+  const items = seed.map(() => 0),
+    prices = seed.map(() => 0);
+  for (const l of all("SELECT * FROM lines WHERE code=?", o.code)) {
+    items[l.product] = l.qty;
+    prices[l.product] = l.price;
+  }
+  return {
+    code: o.code,
+    time: o.slot,
+    method: o.method,
+    status: o.status,
+    cancelled: o.status === "Cancelled",
+    amount: o.amount,
+    items,
+    prices,
+    created: o.created,
+  };
+}
+function place(owner, b) {
+  check(typeof b.request === "string" && /^[a-z0-9-]{16,64}$/i.test(b.request));
+  const prior = one(
+    "SELECT * FROM orders WHERE owner=? AND request=?",
+    owner,
+    b.request,
+  );
+  if (prior) {
+    const prev = details(prior);
+    check(
+      b.time === prev.time &&
+        b.method === prev.method &&
+        b.amount === prev.amount &&
+        JSON.stringify(b.items) === JSON.stringify(prev.items),
+      409,
+      "Request already used.",
+    );
+    return prev;
+  }
+  check((demo ? ["upi", "card", "store"] : ["store"]).includes(b.method));
+  check(
+    Array.isArray(b.items) &&
+      b.items.length === seed.length &&
+      b.items.every((v) => Number.isInteger(v) && v >= 0 && v <= 99) &&
+      b.items.some(Boolean),
+  );
+  validSlot(b.time);
+  const list = products(),
+    amount = list.reduce((sum, p) => sum + p.price * b.items[p.id], 0);
+  check(b.amount === amount, 409, "Prices changed. Refresh your basket.");
+  const code = randomBytes(6).toString("hex").toUpperCase();
+  run(
+    "INSERT INTO orders VALUES(?,?,?,?,?,?,?,'Scheduled')",
+    code,
+    owner,
+    b.request,
+    b.time,
+    Date.now(),
+    amount,
+    b.method,
+  );
+  for (const p of list) {
+    const q = b.items[p.id];
+    if (!q) continue;
+    check(
+      run(
+        "UPDATE products SET stock=stock-?, revision=revision+1 WHERE id=? AND stock>=?",
+        q,
+        p.id,
+        q,
+      ).changes,
+      409,
+      p.name + " has insufficient stock.",
+    );
+    run("INSERT INTO lines VALUES(?,?,?,?)", code, p.id, q, p.price);
+  }
+  log("customer", "placed", { code, amount });
+  return details(one("SELECT * FROM orders WHERE code=?", code));
+}
+function transition(owner, b, admin) {
+  check(typeof b.code === "string");
+  const o = one("SELECT * FROM orders WHERE code=?", b.code);
+  check(o && (admin || o.owner === owner), 404, "Order unavailable.");
+  const next = { Scheduled: "Packing", Packing: "Ready", Ready: "Collected" };
+  if (!admin)
+    check(
+      o.status === "Scheduled" && o.slot > Date.now(),
+      409,
+      "Order can no longer be changed.",
+    );
+  if (b.status === "Reschedule") {
+    check(!admin);
+    validSlot(b.time, o.code);
+    run("UPDATE orders SET slot=? WHERE code=?", b.time, o.code);
+  } else {
+    check(
+      typeof b.status === "string" &&
+        ((admin && next[o.status] === b.status) ||
+          (b.status === "Cancelled" && next[o.status])),
+      409,
+      "Invalid order transition.",
+    );
+    if (b.status === "Cancelled")
+      for (const l of all("SELECT * FROM lines WHERE code=?", o.code))
+        run(
+          "UPDATE products SET stock=stock+?,revision=revision+1 WHERE id=?",
+          l.qty,
+          l.product,
+        );
+    run("UPDATE orders SET status=? WHERE code=?", b.status, o.code);
+  }
+  log(admin ? "admin" : "customer", b.status, {
+    code: o.code,
+    from: o.status,
+    slot: b.status === "Reschedule" ? b.time : o.slot,
+  });
+  return { ok: true };
+}
+async function api(req, res, path) {
+  const ip =
+    env.TRUST_PROXY === "1"
+      ? req.headers["x-forwarded-for"]?.split(",").at(-1).trim() ||
+        req.socket.remoteAddress
+      : req.socket.remoteAddress;
+  const post = req.method === "POST";
+  const admin = path.startsWith("/api/admin/");
+  const cookie = admin ? "mart_admin" : "mart_user";
+  const sid = hash(
+    (req.headers.cookie || "")
+      .split(";")
+      .map((x) => x.trim())
+      .find((x) => x.startsWith(cookie + "="))
+      ?.slice(cookie.length + 1) || "",
+  );
+  const owner = one(
+    "SELECT owner FROM sessions WHERE token=? AND expires>?",
+    sid,
+    Date.now(),
+  )?.owner;
+  const logged = admin ? owner === "admin" : !!owner && owner !== "admin";
+  function session(id) {
+    const raw = token(),
+      ttl = id === "admin" ? 3600 : 86400;
+    run("DELETE FROM sessions WHERE token=?", sid);
+    if (id)
+      run(
+        "INSERT INTO sessions VALUES(?,?,?)",
+        hash(raw),
+        id,
+        Date.now() + ttl * 1000,
+      );
+    res.setHeader(
+      "Set-Cookie",
+      cookie +
+        "=" +
+        (id ? raw : "") +
+        "; Path=/; HttpOnly; SameSite=Strict; Max-Age=" +
+        (id ? ttl : 0) +
+        (origin.startsWith("https:") ? "; Secure" : ""),
+    );
+    return { ok: true };
+  }
+  let b = {};
+  if (post) {
+    check(
+      req.headers.origin === origin &&
+        req.headers["content-type"]?.split(";")[0] === "application/json",
+      403,
+      "Origin or media type rejected.",
+    );
+    limit("write" + ip, 160);
+    let data = "",
+      size = 0;
+    for await (const chunk of req) {
+      size += chunk.length;
+      check(size <= 8192, 413);
+      data += chunk;
+    }
+    try {
+      b = JSON.parse(data);
+    } catch {
+      check(false);
+    }
+    check(b && typeof b === "object" && !Array.isArray(b));
+  }
+  const key = req.method + " " + path;
+  if (key === "GET /api/store") return { demo, logged, products: products() };
+  if (key === "POST /api/otp") {
+    limit("sms" + ip, demo ? 60 : 5, 600000);
+    check(typeof b.phone === "string" && /^[6-9]\d{9}$/.test(b.phone));
+    const id = token();
+    if (!demo) {
+      limit("phone" + hash(b.phone), 3, 600000);
+      limit("sms-global", 100, 3600000);
+      check(await twilio(b.phone), 503, "SMS unavailable.");
+    }
+    challenges.set(id, {
+      phone: b.phone,
+      until: Date.now() + 300000,
+      attempts: 0,
+    });
+    return { id };
+  }
+  if (key === "POST /api/login") {
+    const x = challenges.get(b.id);
+    check(
+      x && x.until > Date.now() && x.attempts < 5 && !x.busy,
+      400,
+      "Request another OTP.",
+    );
+    x.attempts++;
+    x.busy = true;
+    try {
+      const valid =
+        typeof b.code === "string" &&
+        /^\d{4,10}$/.test(b.code) &&
+        (demo ? b.code === "1234" : await twilio(x.phone, b.code));
+      check(
+        valid,
+        400,
+        demo
+          ? "Incorrect OTP. Use 1234 for this demo."
+          : "Incorrect or expired OTP.",
+      );
+      challenges.delete(b.id);
+      return session(
+        demo
+          ? "demo-" + token()
+          : createHmac("sha256", env.PHONE_KEY).update(x.phone).digest("hex"),
+      );
+    } finally {
+      x.busy = false;
+    }
+  }
+  if (key === "POST /api/admin/login") {
+    limit("admin" + ip, 6, 900000);
+    check(
+      typeof b.key === "string" &&
+        timingSafeEqual(
+          Buffer.from(hash(env.ADMIN_KEY)),
+          Buffer.from(hash(b.key)),
+        ),
+      401,
+      "Invalid staff key.",
+    );
+    return session("admin");
+  }
+  if (post && (path === "/api/logout" || path === "/api/admin/logout"))
+    return session(null);
+  check(logged, 401, "Log in to continue.");
+  if (key === "GET /api/orders")
+    return all(
+      "SELECT * FROM orders WHERE owner=? ORDER BY created DESC LIMIT 30",
+      owner,
+    ).map(details);
+  if (key === "POST /api/orders") return atomic(() => place(owner, b));
+  if (key === "POST /api/orders/change" || key === "POST /api/admin/change")
+    return atomic(() => transition(owner, b, admin));
+  if (key === "GET /api/admin/dashboard")
+    return {
+      demo,
+      products: products(),
+      orders: all(
+        "SELECT * FROM orders ORDER BY (status IN ('Collected','Cancelled')), CASE WHEN status IN ('Collected','Cancelled') THEN -created ELSE slot END ASC LIMIT 200",
+      ).map(details),
+      events: all("SELECT * FROM events ORDER BY id DESC LIMIT 20"),
+    };
+  if (key === "POST /api/admin/stock")
+    return atomic(() => {
+      check(
+        [b.stock, b.id, b.revision, b.price].every(Number.isSafeInteger) &&
+          b.stock >= 0 &&
+          b.stock <= 100000 &&
+          b.price >= 1 &&
+          b.price <= 100000,
+      );
+      check(
+        run(
+          "UPDATE products SET price=?,stock=?,revision=revision+1 WHERE id=? AND revision=?",
+          b.price,
+          b.stock,
+          b.id,
+          b.revision,
+        ).changes,
+        409,
+        "Stock changed. Refresh before editing.",
+      );
+      log("admin", "stock", { id: b.id, stock: b.stock, price: b.price });
+      return { ok: true };
+    });
+  check(false, 404);
+}
+const mime = {
+  html: "text/html; charset=utf-8",
+  js: "text/javascript",
+  css: "text/css",
+  webp: "image/webp",
+  woff2: "font/woff2",
+  txt: "text/plain",
+};
+const files = new Map(
+  [
+    "index.html",
+    "app.js",
+    "styles.css",
+    "mart.webp",
+    "more.webp",
+    "dm.woff2",
+    "FONT-LICENSE.txt",
+    "admin.html",
+    "admin.js",
+    "admin.css",
+  ].map((name) => ["/" + name, read("public/" + name)]),
+);
+const server = createServer(async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Robots-Tag", "noindex");
+  res.setHeader("Referrer-Policy", "no-referrer");
+  res.setHeader(
+    "Content-Security-Policy",
+    "default-src 'self'; script-src 'self'; script-src-attr 'unsafe-inline'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'",
+  );
+  res.setHeader("Content-Type", "application/json");
+  try {
+    let path = new URL(req.url, origin).pathname;
+    if (path === "/healthz") {
+      one("SELECT 1");
+      return res.end('{"ok":true}');
+    }
+    if (path.startsWith("/api/"))
+      return res.end(JSON.stringify(await api(req, res, path)));
+    if (path === "/") path = "/index.html";
+    if (path === "/admin") path = "/admin.html";
+    check(req.method === "GET" && files.has(path), 404);
+    res.setHeader("Content-Type", mime[path.split(".").pop()]);
+    res.end(files.get(path));
+  } catch (e) {
+    res.statusCode = e.http || 500;
+    if (!e.http) console.error("Unhandled request error", e.code || e.name);
+    res.end(
+      JSON.stringify({ error: e.http ? e.message : "Service unavailable." }),
+    );
+  }
+});
+server.requestTimeout = 15000;
+server.listen(port, env.HOST || "0.0.0.0", () =>
+  console.log("MR MART", env.MODE, origin),
+);
+for (const signal of ["SIGTERM", "SIGINT"])
+  process.once(signal, () => server.close(() => db.close()));

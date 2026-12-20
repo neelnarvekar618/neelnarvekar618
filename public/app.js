@@ -22,34 +22,7 @@ const $ = (x) => document.getElementById(x),
   q = $("q"),
   m = $("modal"),
   C = ["Vegetables", "Fruits", "Dairy & eggs", "Bakery", "Staples"],
-  P = [
-    ["Vine Tomatoes", "500 g", 32, 40, 0],
-    ["Robusta Bananas", "6 pcs", 48, 60, 1],
-    ["Fresh Milk", "1 litre", 66, 0, 2],
-    ["Whole Wheat Bread", "400 g", 54, 60, 3],
-    ["Green Broccoli", "250 g", 65, 0, 0],
-    ["Red Apples", "500 g", 120, 150, 1],
-    ["Basmati Rice", "1 kg", 145, 0, 4],
-    ["Brown Eggs", "6 pcs", 72, 0, 2],
-  ];
-P.push(
-  ["Table Potatoes", "1 kg", 38, 45, 0],
-  ["Red Onions", "1 kg", 46, 0, 0],
-  ["Carrots", "500 g", 34, 40, 0],
-  ["Cucumbers", "500 g", 29, 0, 0],
-  ["Green Grapes", "500 g", 75, 90, 1],
-  ["Sweet Oranges", "1 kg", 96, 120, 1],
-  ["Ripe Mangoes", "2 pcs", 140, 0, 1],
-  ["Watermelon Wedges", "500 g", 42, 0, 1],
-  ["Fresh Paneer", "200 g", 94, 110, 2],
-  ["Plain Curd", "400 g", 44, 0, 2],
-  ["Butter Croissants", "2 pcs", 89, 0, 3],
-  ["Chocolate Muffins", "2 pcs", 72, 90, 3],
-  ["Yellow Moong Dal", "500 g", 76, 0, 4],
-  ["Whole Wheat Atta", "1 kg", 58, 65, 4],
-  ["Cashew Nuts", "200 g", 195, 0, 4],
-  ["Green Peas", "250 g", 39, 50, 0],
-);
+  P = [];
 const notes = [
   "Slice for salads or cook down into a rich gravy.",
   "A mellow breakfast fruit. Peel and freeze for smoothies.",
@@ -110,6 +83,7 @@ function pic(i) {
   );
 }
 function step(i) {
+  if (!stock[i] && !cart[i]) return "<small>Sold out</small>";
   return cart[i]
     ? '<div class=step><button aria-label="Remove one ' +
         P[i][0] +
@@ -125,6 +99,7 @@ function step(i) {
     : '<button class=add onclick="change(' + i + ',1)">Add ＋</button>';
 }
 function render() {
+  if (!P.length) return;
   for (let i in cart)
     if (!P[i] || !Number.isInteger(cart[i]) || cart[i] < 0 || cart[i] > 99)
       delete cart[i];
@@ -241,6 +216,8 @@ function save(i) {
   render();
 }
 function change(i, d) {
+  if (d > 0 && stock[i] <= (cart[i] || 0))
+    return show("Stock limit", "<p>No more available.</p>");
   cart[i] = Math.min(99, (cart[i] || 0) + d);
   render();
   if (m.open) {
@@ -285,41 +262,90 @@ const shopBtn =
 function how() {
   show(
     "Pick up at MR MART",
-    "<p>Vashi, Navi Mumbai</p><div class=info><p>1. Add groceries to your basket.<br><br>2. Log in with demo OTP 1234 and choose a free pickup slot. We’ll pack your groceries before you arrive.<br><br>3. Choose a demo payment or pay at pickup. Show your pickup code at the counter.</p></div><small>Interactive demo only. No real orders are sent.</small>" +
+    "<p>Vashi, Navi Mumbai</p><div class=info><p>1. Add groceries to your basket.<br><br>2. Log in with your verification code and choose a free pickup slot. We’ll pack your groceries before you arrive.<br><br>3. Confirm your order. Show your pickup code at the counter.</p></div><small>Review pickup details before confirming.</small>" +
       shopBtn,
   );
 }
-// Demo-only gate. Never transmit or persist the phone number or OTP.
-let signedIn = false;
-try {
-  signedIn = sessionStorage.getItem("mart.demoLogin") === "yes";
-} catch {}
-function setSession(active) {
-  signedIn = active;
+
+let signedIn = false,
+  demo = false,
+  challenge,
+  stock = [],
+  checkoutId,
+  afterLogin;
+async function api(path, body) {
+  const r = await fetch(
+    "/api/" + path,
+    body
+      ? {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        }
+      : {},
+  );
+  const data = await r.json();
+  if (!r.ok) {
+    if (r.status === 401) signedIn = false;
+    throw Error(data.error);
+  }
+  return data;
+}
+function problem(e) {
+  show(
+    "Please try again",
+    '<p id="problem"></p><button class=pill onclick="location.reload()">Refresh store</button>',
+  );
+  $("problem").textContent = e.message;
+}
+async function refresh() {
+  const data = await api("store");
+  demo = data.demo;
+  signedIn = data.logged;
+  stock = data.products.map((p) => p.stock);
+  data.products.forEach(({ id, name, unit, price, listPrice, category }) => {
+    P[id] = [name, unit, price, listPrice > price ? listPrice : 0, category];
+  });
+  if (!demo) {
+    document.querySelector(".bar").textContent =
+      "MR MART · Vashi · Pay at pickup";
+    document.querySelector("footer span").textContent = "Store pickup · Vashi";
+    document.querySelector(".band p").textContent =
+      "Reserve a pickup time and pay in store.";
+  }
+  $("account").textContent = signedIn ? "Log out" : "Log in";
+  render();
+  recipes();
+}
+async function signOut() {
   try {
-    if (active) sessionStorage.setItem("mart.demoLogin", "yes");
-    else sessionStorage.removeItem("mart.demoLogin");
-  } catch {}
+    await api("logout", {});
+    signedIn = false;
+    pickups = [];
+    checkoutId = null;
+    $("account").textContent = "Log in";
+    m.close();
+    if (n) basket();
+  } catch (e) {
+    problem(e);
+  }
 }
-function signOut() {
-  setSession(false);
-  basket();
-}
-function login() {
+function login(next = pickup) {
+  afterLogin = next;
   show(
     "Log in to checkout",
     `
-    <p class="demo-note">Demo login · Use a sample mobile number. No SMS will be sent.</p>
+    <p class="demo-note">${demo ? "Demo login · Use a sample number. No SMS will be sent." : "We will send a verification code by SMS."}</p>
     <form class="auth" id="phoneForm" autocomplete="off" novalidate>
       <label for="mobile">Mobile number</label>
       <div class="phone"><b>+91</b><input type="tel" inputmode="numeric" id="mobile" placeholder="98765 43210" aria-describedby="authError" maxlength="18"></div>
       <p id="authError" role="alert"></p>
-      <button class="pill">Get demo OTP ${icon("arrow")}</button>
+      <button class="pill">Get OTP ${icon("arrow")}</button>
       <button type="button" class="link" onclick="basket()">Back to basket</button>
     </form>`,
   );
   $("mobile").focus();
-  $("phoneForm").onsubmit = (e) => {
+  $("phoneForm").onsubmit = async (e) => {
     e.preventDefault();
     const phone = $("mobile").value.replace(/[\s-]/g, "").replace(/^\+91/, "");
     if (!/^[6-9]\d{9}$/.test(phone)) {
@@ -328,37 +354,57 @@ function login() {
       $("mobile").focus();
       return;
     }
-    verifyCode(phone.slice(-4));
+    const form = e.currentTarget;
+    const btn = form.querySelector(".pill");
+    btn.disabled = true;
+    try {
+      const result = await api("otp", { phone });
+      if (m.open && form.isConnected) {
+        challenge = result.id;
+        verifyCode(phone.slice(-4));
+      }
+    } catch (err) {
+      form.querySelector("#authError").textContent = err.message;
+    } finally {
+      btn.disabled = false;
+    }
   };
 }
 function verifyCode(lastFour) {
   show(
     "Enter OTP",
     `
-    <p>+91 ••••••${lastFour} &nbsp; <button class="link" onclick="login()">Change number</button></p>
-    <div class="info row between"><b>Demo OTP</b><strong>1234</strong></div>
+    <p>+91 ••••••${lastFour} &nbsp; <button class="link" onclick="login(afterLogin)">Change number</button></p>
+    ${demo ? '<div class="info row between"><b>Demo OTP</b><strong>1234</strong></div>' : "<p>Check your SMS for the code.</p>"}
     <form class="auth" id="otpForm" autocomplete="off">
-      <label for="otp">Enter the 4-digit code</label>
-      <input id="otp" type="text" inputmode="numeric" maxlength="4" placeholder="••••" aria-describedby="authError">
+      <label for="otp">Enter your code</label>
+      <input id="otp" type="text" inputmode="numeric" maxlength="10" placeholder="••••" aria-describedby="authError">
       <p id="authError" role="alert"></p>
       <button class="pill">Verify &amp; continue ${icon("arrow")}</button>
       <button type="button" class="link" onclick="basket()">Back to basket</button>
     </form>`,
   );
   $("otp").focus();
-  $("otpForm").onsubmit = (e) => {
+  $("otpForm").onsubmit = async (e) => {
     e.preventDefault();
-    if ($("otp").value !== "1234") {
-      $("authError").textContent = "Incorrect OTP. Use 1234 for this demo.";
-      $("otp").select();
-      return;
+    const form = e.currentTarget;
+    const btn = form.querySelector(".pill");
+    btn.disabled = true;
+    try {
+      await api("login", { id: challenge, code: $("otp").value });
+      signedIn = true;
+      $("account").textContent = "Log out";
+      if (m.open && form.isConnected) afterLogin();
+    } catch (err) {
+      form.querySelector("#authError").textContent = err.message;
+      form.querySelector("#otp").select();
+    } finally {
+      btn.disabled = false;
     }
-    setSession(true);
-    pickup();
   };
 }
-
 function basket() {
+  if (!P.length) return;
   const savings = P.reduce(
     (a, p, i) => a + (p[3] ? p[3] - p[2] : 0) * (cart[i] || 0),
     0,
@@ -390,31 +436,11 @@ function basket() {
       icon("arrow") +
       "</button>" +
       (signedIn
-        ? '<button class="link logout" onclick="signOut()">Log out of demo</button>'
+        ? '<button class="link logout" onclick="signOut()">Log out</button>'
         : ""),
   );
 }
 let pickups = [];
-try {
-  const data = JSON.parse(localStorage.getItem("mart.pickups"));
-  if (Array.isArray(data))
-    pickups = data.filter(
-      (o) =>
-        o &&
-        Number.isSafeInteger(o.code) &&
-        Number.isSafeInteger(o.time) &&
-        o.time > 0 &&
-        o.time < 9e12 &&
-        Array.isArray(o.items) &&
-        o.items.every((i) => Number.isInteger(i) && i >= 0 && i <= 99) &&
-        o.items.length === P.length,
-    );
-} catch {}
-function persist() {
-  try {
-    localStorage.setItem("mart.pickups", JSON.stringify(pickups));
-  } catch {}
-}
 function formatTime(t) {
   return new Date(t).toLocaleString("en-IN", {
     timeZone: "Asia/Kolkata",
@@ -447,7 +473,11 @@ function pickup(edit = -1) {
       (edit < 0
         ? n + (n === 1 ? " item" : " items") + " · ₹" + sum + " total"
         : "Pickup MR–" + pickups[edit].code) +
-      '</b></div><small>Demo checkout. No payment or actual reservation.</small><button class=pill onclick="finish(' +
+      "</b></div><small>" +
+      (demo
+        ? "Demo checkout · No real reservation."
+        : "Payment due at pickup.") +
+      '</small><button class=pill onclick="finish(' +
       edit +
       ')">' +
       (edit < 0 ? "Continue to payment" : "Save new time") +
@@ -456,7 +486,7 @@ function pickup(edit = -1) {
       '">Back</button>',
   );
 }
-function finish(edit) {
+async function finish(edit) {
   if (!signedIn && edit < 0) return login();
   const time = Number($("slots").value);
   if (time < Date.now() + 1799000) {
@@ -465,8 +495,15 @@ function finish(edit) {
     return;
   }
   if (edit >= 0) {
-    pickups[edit].time = time;
-    persist();
+    try {
+      await api("orders/change", {
+        code: pickups[edit].code,
+        status: "Reschedule",
+        time,
+      });
+    } catch (err) {
+      return problem(err);
+    }
     orders();
     return;
   }
@@ -474,6 +511,13 @@ function finish(edit) {
   payment(time);
 }
 function payment(time) {
+  if (!signedIn) return login();
+  checkoutId = crypto.randomUUID();
+  if (!demo)
+    return show(
+      "Review pickup",
+      `<div class=info>MR MART · Vashi<br>${formatTime(time)} IST<br><strong>₹${sum} at the counter</strong></div><button class=pill id=confirmPay onclick="confirmOrder(${time},'store')">Place order · ₹${sum}</button><button class=link onclick="pickup()">Back</button>`,
+    );
   if (!signedIn) return login();
   show(
     "Payment",
@@ -534,7 +578,7 @@ function payment(time) {
     }
     m.addEventListener("close", abort, { once: true });
   }
-  form.onsubmit = (e) => {
+  form.onsubmit = async (e) => {
     e.preventDefault();
     processPayment(false);
   };
@@ -552,79 +596,70 @@ function receipt(method, code, cancelled = false) {
     "</small>"
   );
 }
-function confirmOrder(time, method) {
+async function confirmOrder(time, method) {
   if (!signedIn) return login();
   if (!n) return basket();
-  const code = Math.floor(100000 + Math.random() * 900000);
-  pickups.unshift({ code, time, method, items: P.map((_, i) => cart[i] || 0) });
-  pickups.length = Math.min(30, pickups.length);
-  persist();
-  show(
-    "Demo pickup confirmed",
-    "<p>MR MART · Vashi</p><div class=info><small>Pickup code</small><h2>MR–" +
-      code +
-      "</h2><p>" +
-      formatTime(time) +
-      " IST<br>" +
-      n +
-      (n === 1 ? " item" : " items") +
-      " · ₹" +
-      sum +
-      "<br>" +
-      receipt(method, code) +
-      '</p></div><p>This is a sample confirmation. No order was placed.</p><button class=pill onclick="orders()">My pickups</button><button class=pill onclick="modal.close()">Done</button>',
-  );
-  cart = {};
-  render();
+  const btn = $("confirmPay");
+  if (!btn || btn.dataset.sending) return;
+  btn.dataset.sending = "yes";
+  btn.disabled = true;
+  btn.textContent = "Placing order…";
+  try {
+    const order = await api("orders", {
+      request: checkoutId,
+      method,
+      time,
+      amount: sum,
+      items: P.map((_, i) => cart[i] || 0),
+    });
+    cart = {};
+    render();
+    show(
+      demo ? "Demo pickup confirmed" : "Pickup confirmed",
+      `<p>MR MART · Vashi</p><div class=info><small>Pickup code</small><h2>MR–${order.code}</h2><p>${formatTime(order.time)} IST<br>₹${order.amount}<br>${receipt(order.method, order.code)}</p></div><button class=pill onclick="orders()">My pickups</button><button class=pill onclick="modal.close()">Done</button>`,
+    );
+    refresh().catch(() => {});
+  } catch (e) {
+    if (!signedIn) return login();
+    delete btn.dataset.sending;
+    btn.disabled = false;
+    btn.textContent = "Retry order";
+    const error = $("declined") || document.createElement("p");
+    if (!error.isConnected) btn.before(error);
+    error.textContent =
+      e.message + " Check My pickups before starting another order.";
+  }
 }
-function orders() {
+async function orders() {
+  if (!signedIn) return login(orders);
+  try {
+    pickups = await api("orders");
+  } catch (e) {
+    return problem(e);
+  }
   show(
     "My pickups",
     pickups.length
-      ? "<small>Last 30 demo orders on this device</small>" +
+      ? "<small>Most recent 30 orders</small>" +
           pickups
-            .map(({ items, time, code, cancelled, method }, i) => {
-              const past = time < Date.now();
-              return (
-                "<div class=info><b>MR–" +
-                code +
-                " · " +
-                (cancelled ? "Cancelled" : past ? "Past slot" : "Scheduled") +
-                "</b><p>" +
-                formatTime(time) +
-                " IST</p><p>" +
-                receipt(method, code, cancelled) +
-                "</p><details><summary>View items · ₹" +
-                items.reduce((s, v, j) => s + v * P[j][2], 0) +
-                "</summary>" +
-                items
-                  .map((v, j) =>
-                    v
-                      ? "<p>" +
-                        v +
-                        " × " +
-                        P[j][0] +
-                        " · ₹" +
-                        v * P[j][2] +
-                        "</p>"
-                      : "",
-                  )
-                  .join("") +
-                '</details><button class=pill onclick="again(' +
-                i +
-                ')">Add to basket again</button>' +
-                (!past && !cancelled
-                  ? '<div class="row between" style="margin:18px 0 0"><button onclick="pickup(' +
-                    i +
-                    ')">Reschedule</button><button onclick="cancelPickup(' +
-                    i +
-                    ')">Cancel pickup</button></div>'
-                  : "") +
-                "</div>"
-              );
-            })
+            .map(
+              (
+                {
+                  items,
+                  time,
+                  code,
+                  status,
+                  method,
+                  amount,
+                  prices,
+                  cancelled,
+                },
+                i,
+              ) =>
+                `<div class=info><b>MR–${code} · ${status}</b><p>${formatTime(time)} IST</p><p>${status === "Collected" && method === "store" ? "Paid in store" : receipt(method, code, cancelled)}</p><details><summary>View items · ₹${amount}</summary>${items.map((qty, j) => (qty ? `<p>${qty} × ${P[j][0]} · ₹${qty * prices[j]}</p>` : "")).join("")}</details><button class=pill onclick="again(${i})">Add to basket again</button>${status === "Scheduled" && time > Date.now() ? `<div class="row between" style="margin-top:16px"><button onclick="pickup(${i})">Reschedule</button><button onclick="cancelPickup(${i})">Cancel pickup</button></div>` : ""}</div>`,
+            )
             .join("")
-      : "<p>No demo orders on this device yet.</p>" + shopBtn,
+      : "<p>No orders yet.</p>" + shopBtn,
   );
 }
 function again(i) {
@@ -636,14 +671,19 @@ function again(i) {
 }
 function cancelPickup(i) {
   show(
-    "Cancel MR–" + pickups[i].code + "?",
-    '<p>This will mark the demo pickup as cancelled.</p><button class=pill onclick="pickups[' +
-      i +
-      '].cancelled=true;persist();orders()">Confirm cancellation</button><button class=pill onclick="orders()">Keep pickup</button>',
+    "Cancel pickup?",
+    `<p>Cancel MR–${pickups[i].code} and release the items?</p><button class=pill onclick="cancelNow(${i})">Confirm cancellation</button><button class=link onclick="orders()">Keep pickup</button>`,
   );
 }
-
-render();
+async function cancelNow(i) {
+  try {
+    await api("orders/change", { code: pickups[i].code, status: "Cancelled" });
+    await refresh();
+    orders();
+  } catch (e) {
+    problem(e);
+  }
+}
 function home() {
   q.value = "";
   cat = "All";
@@ -691,23 +731,30 @@ const kits = [
     "Layer sliced paneer and tomato between two slices of bread. Season and toast until golden.",
   ],
 ];
-$("kits").innerHTML = kits
-  .map(
-    ([name, ids, copy], i) =>
-      "<div class=kit><div class=row>" +
-      ids.map(pic).join("") +
-      "</div><h3>" +
-      name +
-      "</h3><p>" +
-      copy +
-      '</p><button class=pill onclick="bundle(' +
-      i +
-      ')">Add ingredients · ₹' +
-      ids.reduce((a, id) => a + P[id][2], 0) +
-      "</button></div>",
-  )
-  .join("");
+function recipes() {
+  $("kits").innerHTML = kits
+    .map(
+      ([name, ids, copy], i) =>
+        "<div class=kit><div class=row>" +
+        ids.map(pic).join("") +
+        "</div><h3>" +
+        name +
+        "</h3><p>" +
+        copy +
+        '</p><button class=pill onclick="bundle(' +
+        i +
+        ')">Add ingredients · ₹' +
+        ids.reduce((a, id) => a + P[id][2], 0) +
+        "</button></div>",
+    )
+    .join("");
+}
 function bundle(i) {
+  if (kits[i][1].some((id) => stock[id] <= (cart[id] || 0)))
+    return show(
+      "Check stock",
+      "<p>One or more ingredients are unavailable in this quantity.</p>",
+    );
   for (const id of kits[i][1]) cart[id] = Math.min(99, (cart[id] || 0) + 1);
   render();
   basket();
@@ -718,15 +765,17 @@ function help() {
     [
       [
         "Is this the official store?",
-        "This is an independent design demo for MR MART Vashi. Products, times and prices are examples. No orders are sent.",
+        demo
+          ? "Independent demo. No real orders are placed."
+          : "This storefront accepts orders for pickup at Vashi.",
       ],
       [
         "How do I collect my groceries?",
-        "In this concept, select a slot and show your confirmation code at the Vashi pickup counter. Try a simulated UPI or card payment, or select pay at pickup.",
+        "In this concept, select a slot and show your confirmation code at the Vashi pickup counter. Review your selected payment method at checkout.",
       ],
       [
         "Which times can I select?",
-        "The demo offers half-hour slots from 9 am to 8:30 pm IST over the next 48 hours, with at least 30 minutes for packing.",
+        "We offer half-hour slots from 9 am to 8:30 pm IST over the next 48 hours, with at least 30 minutes for packing.",
       ],
       [
         "What comes with a recipe?",
@@ -747,6 +796,8 @@ function help() {
 function privacy() {
   show(
     "Privacy & storage",
-    "<p>This demo stores basket contents, favourites and pickup history in this browser. Your number and OTP stay on this page and are never saved or sent. Login lasts for this tab. Pickup history is shared on this device. Clearing site data removes your saved activity.</p>",
+    `<p>Your basket and favourites stay in this browser. A session cookie links your orders to the server. ${demo ? "Use a sample number. No SMS is sent. Demo orders are accessible only during this session." : "Your number goes to our verification provider for SMS. We use a pseudonymous account identifier for your orders."} Log out on shared devices.</p>`,
   );
 }
+$("account").onclick = () => (signedIn ? signOut() : login(() => m.close()));
+refresh().catch(problem);

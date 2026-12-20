@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>MR MART | Store operations</title>
+    <link rel="stylesheet" href="admin.css" />
+  </head>
+  <body>
+    <header>
+      <b>MR MART <span>/ Vashi</span></b
+      ><a href="/">Storefront ↗</a><button id="out" hidden>Log out</button>
+    </header>
+    <main>
+      <form id="login" hidden>
+        <small>MR MART · STAFF ACCESS</small>
+        <h1>Store operations</h1>
+        <label
+          >Staff access key<input
+            type="password"
+            id="key"
+            required
+            autocomplete="current-password" /></label
+        ><button>Open dashboard →</button>
+      </form>
+      <div role="status" id="notice"></div>
+      <section id="dash" hidden>
+        <small id="mode"></small>
+        <div class="row">
+          <h1>Store operations</h1>
+          <button id="refresh">Refresh ↻</button>
+        </div>
+        <div id="stats"></div>
+        <nav>
+          <button data-view="queue">Pickups</button
+          ><button data-view="inventory">Inventory</button
+          ><button data-view="activity">Activity</button>
+        </nav>
+        <input
+          type="search"
+          id="search"
+          placeholder="Search by code, product or status"
+          aria-label="Filter current view"
+        />
+        <div id="panel"></div>
+      </section>
+    </main>
+    <script src="admin.js"></script>
+  </body>
+</html>

@@ -1,0 +1,169 @@
+@font-face {
+  font-family: dm;
+  src: url(dm.woff2);
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: #f6f7ef;
+  color: #063828;
+  font:
+    16px dm,
+    sans-serif;
+}
+header,
+.row,
+nav,
+article {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+header {
+  background: #00452e;
+  color: white;
+  padding: 20px 5%;
+}
+header b {
+  margin-right: auto;
+  font-size: 22px;
+}
+header span {
+  color: #ffdf82;
+}
+a {
+  color: inherit;
+}
+main {
+  width: min(1100px, 92%);
+  margin: 48px auto;
+}
+h1 {
+  letter-spacing: -1.6px;
+  font-size: clamp(28px, 5vw, 44px);
+  margin: 10px 0 20px;
+  line-height: 1.06;
+}
+#login {
+  max-width: 430px;
+  margin: 10vh auto 15px;
+  background: white;
+  padding: 32px;
+  border-radius: 22px;
+}
+input,
+button {
+  font: inherit;
+  padding: 11px;
+  border-radius: 10px;
+  border: 1px solid #d2dbcd;
+  color: inherit;
+}
+input {
+  display: block;
+  width: 100%;
+  margin: 5px 0 14px;
+}
+button {
+  background: #005437;
+  color: white;
+  cursor: pointer;
+  font-weight: 700;
+  border: 0;
+}
+button:disabled {
+  opacity: 0.5;
+}
+button:hover {
+  filter: brightness(1.12);
+}
+.row {
+  justify-content: space-between;
+}
+#stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+#stats div {
+  background: #dcecd7;
+  padding: 18px;
+  border-radius: 18px;
+}
+#stats div:nth-child(2) {
+  background: #ffe59a;
+}
+#stats div:last-child {
+  background: #ffe2d2;
+}
+strong {
+  display: block;
+  font-size: 30px;
+}
+nav {
+  margin: 24px 0 12px;
+  gap: 6px;
+}
+nav button,
+header button,
+.cancel {
+  background: white;
+  color: #005437;
+}
+nav .active {
+  background: #005437;
+  color: white;
+}
+article {
+  padding: 18px;
+  margin-bottom: 10px;
+  background: white;
+  border-radius: 14px;
+}
+article div {
+  flex: 1;
+  min-width: 170px;
+  overflow-wrap: anywhere;
+}
+article input {
+  width: 95px;
+  margin: 3px 0;
+}
+small {
+  font-weight: 700;
+  letter-spacing: 0.6px;
+}
+p {
+  line-height: 1.55;
+  margin: 5px 0;
+}
+#notice:not(:empty) {
+  padding: 14px;
+  background: #ffedc4;
+  position: sticky;
+  top: 0;
+  border-radius: 10px;
+}
+@media (max-width: 560px) {
+  body {
+    font-size: 14px;
+  }
+  main {
+    margin: 24px auto;
+  }
+  #stats div {
+    padding: 12px;
+  }
+  article div {
+    min-width: 100%;
+  }
+  header b {
+    font-size: 17px;
+  }
+  button {
+    padding: 10px;
+  }
+}

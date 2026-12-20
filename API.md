@@ -1,0 +1,54 @@
+# API and data reference
+
+Use the same origin as the storefront. All POST requests require application/json and a matching Origin header. Request bodies are limited to 8 KiB. Browser cookies use HttpOnly, SameSite Strict and Secure on HTTPS. Keep credentials out of client-side code. All monetary values are integer INR, quantities are packs and times are UTC epoch milliseconds. The UI shows Indian Standard Time.
+
+| Method and path | Access | Request or response |
+| --- | --- | --- |
+| GET /healthz | Public | SQLite liveness, ok flag |
+| GET /api/store | Public | demo, logged and product list with price, category, stock and revision |
+| POST /api/otp | Public | phone as a 10-digit Indian mobile string. Returns challenge id. |
+| POST /api/login | Challenge | id and code strings. Sets a 24-hour customer cookie. |
+| POST /api/logout | Customer | Empty object. Removes session. |
+| GET /api/orders | Customer | Last 30 orders, newest first. Each includes prices and quantities at checkout. |
+| POST /api/orders | Customer | request UUID, time, amount, method, items. Returns the order with code. |
+| POST /api/orders/change | Customer | code and status Cancelled, or code, status Reschedule and time. Only future Scheduled orders owned by the caller can change. |
+| POST /api/admin/login | Staff | key string. Sets a separate one-hour admin cookie. |
+| POST /api/admin/logout | Staff | Empty object. Invalidates staff session. |
+| GET /api/admin/dashboard | Staff | Up to 200 orders, active first, all products and latest 20 events. Refresh for changes. |
+| POST /api/admin/stock | Staff | id, revision, stock and price. Rejects a stale revision. |
+| POST /api/admin/change | Staff | code and status. Valid next state or cancellation before collection. |
+
+## Contracts
+
+For a new order use the current store response. Create one request UUID per checkout. Retain it across retries. Example browser-side payload for two packs of milk at the original price, using a selected slot and catalog returned by the store API.
+
+```js
+const payload = {
+  request: crypto.randomUUID(),
+  time: Number(selectedSlot),
+  amount: 2 * products[2].price,
+  method: "store",
+  items: products.map(product => product.id === 2 ? 2 : 0)
+}
+```
+
+A basket must contain all 24 indexed quantities, each from 0 to 99, with at least one positive. Methods upi and card are restricted to demo mode. The server checks totals and reduces stock in one immediate transaction. Retrying the same request and details returns the existing order. On a network failure check My pickups before creating a new request.
+
+Pickup times start every half hour from 09:00 through 20:30 IST. The minimum lead time is 30 minutes and the window is less than 48 hours. Each slot admits 20 noncancelled orders. The server verifies availability at submission.
+
+Scheduled → Packing → Ready → Collected. Staff confirm collection and counter payment together. A cancellation before collection restores stock inside the same transaction. Customers can only cancel or reschedule before packing and before the slot starts. Staff may also cancel during Packing or Ready. No live refund is issued.
+
+Errors carry a JSON error string. Handle 400 validation, 401 missing or expired session, 403 origin or content type, 404 unavailable order, 409 stale stock, price, slot or state, 413 body size, 429 throttling, 503 SMS outage and 500 unexpected failure. A challenge expires after five minutes or five attempts. Restarting the process clears outstanding challenges and rate limits.
+
+## Storage
+
+| Table | Role |
+| --- | --- |
+| settings | Mode, schema marker, catalog and identity fingerprints |
+| products | Stable ID, name, unit, price, available stock and edit revision |
+| sessions | Hashed cookie token, owner key and expiry |
+| orders | Unique pickup code, owner, request key, slot, creation time, amount, method and state |
+| lines | One row per order and product with quantity and unit price snapshot |
+| events | Timestamp, actor role, action and details for inventory and order changes |
+
+In production the server derives the customer ID with a keyed HMAC of the normalized phone number. The verification provider receives the number. The application holds it briefly for the pending challenge. Demo logins use random identities. Admin sessions are invalidated at process start. See schema.sql for constraints and indexes.
