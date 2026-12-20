@@ -6,7 +6,7 @@ Open public/index.html or run `python -m http.server 8080 --directory public`. V
 
 1. Browse 24 groceries in five categories. Search, compare prices, sort offers or save a favourite.
 2. Open a product or add a recipe's ingredients. Adjust quantities to see the savings and total.
-3. Choose a half-hour slot in Indian Standard Time. Confirm to generate a sample pickup code.
+3. Choose a half-hour slot in Indian Standard Time. Simulate UPI or card approval, test a decline and retry, or pay at pickup. Confirm to generate a sample pickup code.
 4. Use My pickups to reschedule, cancel or rebuild a basket.
 
 ## Deployment

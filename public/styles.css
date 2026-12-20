@@ -872,3 +872,54 @@ details p {
     font-size: 9px;
   }
 }
+#gateway fieldset {
+  border: 0;
+  padding: 0;
+  margin: 18px 0 10px;
+  min-width: 0;
+}
+#gateway legend {
+  font-weight: 700;
+}
+#gateway label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: 1px solid #d8e4da;
+  padding: 12px;
+  border-radius: 14px;
+  margin-top: 9px;
+  cursor: pointer;
+  font-weight: 700;
+}
+#gateway label:has(:checked) {
+  background: #f5fcf7;
+  border-color: var(--g);
+}
+#gateway input {
+  accent-color: var(--g);
+  width: 18px;
+  height: 18px;
+}
+#gateway small {
+  display: block;
+  font-weight: 500;
+}
+#gateway .row {
+  margin: 16px 0 0;
+  font-size: 13px;
+}
+#gateway button:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+.demo-note {
+  padding: 10px;
+  background: #fff3ce;
+  border-radius: 10px;
+  font-size: 13px;
+}
+#declined {
+  color: #a52a17;
+  font-size: 14px;
+}

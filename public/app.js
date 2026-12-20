@@ -285,7 +285,7 @@ const shopBtn =
 function how() {
   show(
     "Pick up at MR MART",
-    "<p>Vashi, Navi Mumbai</p><div class=info><p>1. Add groceries to your basket.<br><br>2. Choose a free pickup slot. We’ll pack your groceries before you arrive.<br><br>3. Show your pickup code at the counter and pay in store.</p></div><small>Interactive demo only. No real orders are sent.</small>" +
+    "<p>Vashi, Navi Mumbai</p><div class=info><p>1. Add groceries to your basket.<br><br>2. Choose a free pickup slot. We’ll pack your groceries before you arrive.<br><br>3. Choose a demo payment or pay at pickup. Show your pickup code at the counter.</p></div><small>Interactive demo only. No real orders are sent.</small>" +
       shopBtn,
   );
 }
@@ -315,7 +315,7 @@ function basket() {
       (savings
         ? "<div class=info>You saved ₹" + savings + " on this basket.</div>"
         : "") +
-      '<div class="row between"><b>Store pickup</b><b>Free</b></div><div class="row between"><b>Pay at pickup</b><strong>₹' +
+      '<div class="row between"><b>Store pickup</b><b>Free</b></div><div class="row between"><b>Order total</b><strong>₹' +
       sum +
       '</strong></div><button class=pill onclick="pickup()">Choose pickup time ' +
       icon("arrow") +
@@ -372,16 +372,12 @@ function pickup(edit = -1) {
       opts +
       "</select></label><b>" +
       (edit < 0
-        ? n +
-          (n === 1 ? " item" : " items") +
-          " · ₹" +
-          sum +
-          " payable in store"
+        ? n + (n === 1 ? " item" : " items") + " · ₹" + sum + " total"
         : "Pickup MR–" + pickups[edit].code) +
       '</b></div><small>Demo checkout. No payment or actual reservation.</small><button class=pill onclick="finish(' +
       edit +
       ')">' +
-      (edit < 0 ? "Confirm demo pickup" : "Save new time") +
+      (edit < 0 ? "Continue to payment" : "Save new time") +
       '</button><button class=link style="margin-top:16px" onclick="' +
       (edit < 0 ? "basket()" : "orders()") +
       '">Back</button>',
@@ -401,8 +397,90 @@ function finish(edit) {
     return;
   }
   if (!n) return basket();
+  payment(time);
+}
+function payment(time) {
+  show(
+    "Payment",
+    `
+  <div class="info"><div class="row between"><b>MR MART · Vashi</b><strong>₹${sum}</strong></div>Pickup · ${formatTime(time)} IST</div>
+  <p class="demo-note">Simulation only. No money moves and no payment details are needed.</p>
+  <form id="gateway">
+    <fieldset><legend>Choose a payment method</legend>
+    <label><input type="radio" name="method" value="upi" checked><span>UPI<small>Demo account · shopper@demo</small></span></label>
+    <label><input type="radio" name="method" value="card"><span>Debit or credit card<small>Test card · •••• 4242</small></span></label>
+    <label><input type="radio" name="method" value="store"><span>Pay at pickup<small>At the Vashi counter</small></span></label>
+    </fieldset>
+    <p id="declined" role="alert"></p>
+    <button class="pill" id="confirmPay">Simulate payment · ₹${sum}</button>
+    <div class="row between"><button type="button" class="link" id="previous">Back</button><button type="button" class="link" id="fail">Simulate decline</button></div>
+  </form>`,
+  );
+  const form = $("gateway"),
+    btn = $("confirmPay"),
+    fail = $("fail"),
+    error = $("declined");
+  $("previous").onclick = () => {
+    pickup();
+    if ([...$("slots").options].some((o) => +o.value === time))
+      $("slots").value = time;
+  };
+  form.onchange = () => {
+    error.textContent = "";
+    fail.hidden = form.elements.method.value === "store";
+    btn.textContent = fail.hidden
+      ? "Confirm demo pickup"
+      : "Simulate payment · ₹" + sum;
+  };
+  function processPayment(decline) {
+    const method = form.elements.method.value;
+    if (btn.disabled) return;
+    if (time < Date.now() + 1799000) {
+      pickup();
+      m.querySelector(".info").prepend("Slot expired. Choose another time. ");
+      return;
+    }
+    if (method === "store") return confirmOrder(time, method);
+    btn.textContent = "Processing demo payment…";
+    for (const el of form.elements) el.disabled = true;
+    error.textContent = "";
+    const timer = setTimeout(() => {
+      m.removeEventListener("close", abort);
+      if (!m.open || !form.isConnected) return;
+      if (!decline) return confirmOrder(time, method);
+      for (const el of form.elements) el.disabled = false;
+      btn.textContent = "Retry payment · ₹" + sum;
+      error.textContent =
+        "Demo payment declined. Your basket is saved. Retry or change method.";
+      btn.focus();
+    }, 700);
+    function abort() {
+      clearTimeout(timer);
+    }
+    m.addEventListener("close", abort, { once: true });
+  }
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    processPayment(false);
+  };
+  fail.onclick = () => processPayment(true);
+}
+function receipt(method, code, cancelled = false) {
+  if (!["upi", "card"].includes(method))
+    return cancelled ? "No payment due" : "Pay at pickup";
+  return (
+    (cancelled ? "Demo refund" : "Demo paid") +
+    " · " +
+    (method === "upi" ? "UPI" : "Card •••• 4242") +
+    "<br><small>Reference DEMO-" +
+    code +
+    "</small>"
+  );
+}
+function confirmOrder(time, method) {
+  if (!n) return basket();
   const code = Math.floor(100000 + Math.random() * 900000);
-  pickups.unshift({ code, time, items: P.map((_, i) => cart[i] || 0) });
+  pickups.unshift({ code, time, method, items: P.map((_, i) => cart[i] || 0) });
   pickups.length = Math.min(30, pickups.length);
   persist();
   show(
@@ -416,7 +494,9 @@ function finish(edit) {
       (n === 1 ? " item" : " items") +
       " · ₹" +
       sum +
-      ' at pickup</p></div><p>This is a sample confirmation. No order was placed.</p><button class=pill onclick="orders()">My pickups</button><button class=pill onclick="modal.close()">Done</button>',
+      "<br>" +
+      receipt(method, code) +
+      '</p></div><p>This is a sample confirmation. No order was placed.</p><button class=pill onclick="orders()">My pickups</button><button class=pill onclick="modal.close()">Done</button>',
   );
   cart = {};
   render();
@@ -427,7 +507,7 @@ function orders() {
     pickups.length
       ? "<small>Last 30 demo orders on this device</small>" +
           pickups
-            .map(({ items, time, code, cancelled }, i) => {
+            .map(({ items, time, code, cancelled, method }, i) => {
               const past = time < Date.now();
               return (
                 "<div class=info><b>MR–" +
@@ -436,7 +516,9 @@ function orders() {
                 (cancelled ? "Cancelled" : past ? "Past slot" : "Scheduled") +
                 "</b><p>" +
                 formatTime(time) +
-                " IST</p><details><summary>View items · ₹" +
+                " IST</p><p>" +
+                receipt(method, code, cancelled) +
+                "</p><details><summary>View items · ₹" +
                 items.reduce((s, v, j) => s + v * P[j][2], 0) +
                 "</summary>" +
                 items
@@ -564,7 +646,7 @@ function help() {
       ],
       [
         "How do I collect my groceries?",
-        "In this concept, select a slot and show your confirmation code at the Vashi pickup counter. You would pay when collecting.",
+        "In this concept, select a slot and show your confirmation code at the Vashi pickup counter. Try a simulated UPI or card payment, or select pay at pickup.",
       ],
       [
         "Which times can I select?",
