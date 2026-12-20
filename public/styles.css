@@ -923,3 +923,51 @@ details p {
   color: #a52a17;
   font-size: 14px;
 }
+.auth label {
+  display: block;
+  font-weight: 700;
+  margin: 20px 0 9px;
+}
+.phone,
+#otp {
+  display: flex;
+  align-items: center;
+  border: 1px solid #b7c9be;
+  border-radius: 14px;
+  padding: 14px;
+  gap: 14px;
+  width: 100%;
+  background: #fff;
+}
+.phone b {
+  border-right: 1px solid #d3dfd8;
+  padding-right: 14px;
+}
+#mobile {
+  min-width: 0;
+  flex: 1;
+  border: none;
+  outline: none;
+  font-size: 18px;
+}
+.phone:focus-within,
+#otp:focus {
+  outline: 2px solid var(--g);
+}
+#otp {
+  text-align: center;
+  letter-spacing: 0.45em;
+  font-size: 24px;
+  font-weight: 700;
+}
+#authError {
+  color: #a52a17;
+  margin-top: 8px;
+  font-size: 14px;
+}
+.auth .link,
+.logout {
+  display: block;
+  margin: 18px auto 0;
+  font-size: 14px;
+}

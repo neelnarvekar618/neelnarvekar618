@@ -285,10 +285,79 @@ const shopBtn =
 function how() {
   show(
     "Pick up at MR MART",
-    "<p>Vashi, Navi Mumbai</p><div class=info><p>1. Add groceries to your basket.<br><br>2. Choose a free pickup slot. We’ll pack your groceries before you arrive.<br><br>3. Choose a demo payment or pay at pickup. Show your pickup code at the counter.</p></div><small>Interactive demo only. No real orders are sent.</small>" +
+    "<p>Vashi, Navi Mumbai</p><div class=info><p>1. Add groceries to your basket.<br><br>2. Log in with demo OTP 1234 and choose a free pickup slot. We’ll pack your groceries before you arrive.<br><br>3. Choose a demo payment or pay at pickup. Show your pickup code at the counter.</p></div><small>Interactive demo only. No real orders are sent.</small>" +
       shopBtn,
   );
 }
+// Demo-only gate. Never transmit or persist the phone number or OTP.
+let signedIn = false;
+try {
+  signedIn = sessionStorage.getItem("mart.demoLogin") === "yes";
+} catch {}
+function setSession(active) {
+  signedIn = active;
+  try {
+    if (active) sessionStorage.setItem("mart.demoLogin", "yes");
+    else sessionStorage.removeItem("mart.demoLogin");
+  } catch {}
+}
+function signOut() {
+  setSession(false);
+  basket();
+}
+function login() {
+  show(
+    "Log in to checkout",
+    `
+    <p class="demo-note">Demo login · Use a sample mobile number. No SMS will be sent.</p>
+    <form class="auth" id="phoneForm" autocomplete="off" novalidate>
+      <label for="mobile">Mobile number</label>
+      <div class="phone"><b>+91</b><input type="tel" inputmode="numeric" id="mobile" placeholder="98765 43210" aria-describedby="authError" maxlength="18"></div>
+      <p id="authError" role="alert"></p>
+      <button class="pill">Get demo OTP ${icon("arrow")}</button>
+      <button type="button" class="link" onclick="basket()">Back to basket</button>
+    </form>`,
+  );
+  $("mobile").focus();
+  $("phoneForm").onsubmit = (e) => {
+    e.preventDefault();
+    const phone = $("mobile").value.replace(/[\s-]/g, "").replace(/^\+91/, "");
+    if (!/^[6-9]\d{9}$/.test(phone)) {
+      $("authError").textContent =
+        "Enter a 10-digit mobile number starting with 6, 7, 8 or 9.";
+      $("mobile").focus();
+      return;
+    }
+    verifyCode(phone.slice(-4));
+  };
+}
+function verifyCode(lastFour) {
+  show(
+    "Enter OTP",
+    `
+    <p>+91 ••••••${lastFour} &nbsp; <button class="link" onclick="login()">Change number</button></p>
+    <div class="info row between"><b>Demo OTP</b><strong>1234</strong></div>
+    <form class="auth" id="otpForm" autocomplete="off">
+      <label for="otp">Enter the 4-digit code</label>
+      <input id="otp" type="text" inputmode="numeric" maxlength="4" placeholder="••••" aria-describedby="authError">
+      <p id="authError" role="alert"></p>
+      <button class="pill">Verify &amp; continue ${icon("arrow")}</button>
+      <button type="button" class="link" onclick="basket()">Back to basket</button>
+    </form>`,
+  );
+  $("otp").focus();
+  $("otpForm").onsubmit = (e) => {
+    e.preventDefault();
+    if ($("otp").value !== "1234") {
+      $("authError").textContent = "Incorrect OTP. Use 1234 for this demo.";
+      $("otp").select();
+      return;
+    }
+    setSession(true);
+    pickup();
+  };
+}
+
 function basket() {
   const savings = P.reduce(
     (a, p, i) => a + (p[3] ? p[3] - p[2] : 0) * (cart[i] || 0),
@@ -317,9 +386,12 @@ function basket() {
         : "") +
       '<div class="row between"><b>Store pickup</b><b>Free</b></div><div class="row between"><b>Order total</b><strong>₹' +
       sum +
-      '</strong></div><button class=pill onclick="pickup()">Choose pickup time ' +
+      '</strong></div><button class=pill onclick="pickup()">Checkout ' +
       icon("arrow") +
-      "</button>",
+      "</button>" +
+      (signedIn
+        ? '<button class="link logout" onclick="signOut()">Log out of demo</button>'
+        : ""),
   );
 }
 let pickups = [];
@@ -354,6 +426,7 @@ function formatTime(t) {
   });
 }
 function pickup(edit = -1) {
+  if (!signedIn && edit < 0) return login();
   const now = Date.now(),
     interval = 1800000;
   let opts = "";
@@ -384,6 +457,7 @@ function pickup(edit = -1) {
   );
 }
 function finish(edit) {
+  if (!signedIn && edit < 0) return login();
   const time = Number($("slots").value);
   if (time < Date.now() + 1799000) {
     pickup(edit);
@@ -400,6 +474,7 @@ function finish(edit) {
   payment(time);
 }
 function payment(time) {
+  if (!signedIn) return login();
   show(
     "Payment",
     `
@@ -478,6 +553,7 @@ function receipt(method, code, cancelled = false) {
   );
 }
 function confirmOrder(time, method) {
+  if (!signedIn) return login();
   if (!n) return basket();
   const code = Math.floor(100000 + Math.random() * 900000);
   pickups.unshift({ code, time, method, items: P.map((_, i) => cart[i] || 0) });
@@ -671,6 +747,6 @@ function help() {
 function privacy() {
   show(
     "Privacy & storage",
-    "<p>This demo stores basket contents, favourites and pickup history in this browser. It does not request payment details, names or phone numbers. Clearing site data removes your saved activity.</p>",
+    "<p>This demo stores basket contents, favourites and pickup history in this browser. Your number and OTP stay on this page and are never saved or sent. Login lasts for this tab. Pickup history is shared on this device. Clearing site data removes your saved activity.</p>",
   );
 }
