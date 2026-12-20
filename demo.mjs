@@ -1,3 +1,4 @@
+delete process.env.REDIS_URL;
 import { randomBytes } from "node:crypto";
 delete process.env.DATABASE_URL;
 process.env.MODE = "demo";

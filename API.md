@@ -38,7 +38,7 @@ Pickup times start every half hour from 09:00 through 20:30 IST. The minimum lea
 
 Scheduled → Packing → Ready → Collected. Staff confirm collection and counter payment together. A cancellation before collection restores stock inside the same transaction. Customers can only cancel or reschedule before packing and before the slot starts. Staff may also cancel during Packing or Ready. No live refund is issued.
 
-Errors carry a JSON error string. Handle 400 validation, 401 missing or expired session, 403 origin or content type, 404 unavailable order, 409 stale stock, price, slot or state, 413 body size, 429 throttling, 503 SMS outage and 500 unexpected failure. A challenge expires after five minutes or five attempts. Restarting the process clears outstanding challenges and rate limits.
+Errors carry a JSON error string. Handle 400 validation, 401 missing or expired session, 403 origin or content type, 404 unavailable order, 409 stale stock, price, slot or state, 413 body size, 429 throttling, 503 SMS outage and 500 unexpected failure. A challenge expires after five minutes or five attempts. With Redis, session tokens, challenges and throttles persist across API restarts until expiry or Redis data loss. With the local fallback, restarting clears challenges and throttles.
 
 ## Storage
 
@@ -51,7 +51,7 @@ Errors carry a JSON error string. Handle 400 validation, 401 missing or expired 
 | lines | One row per order and product with quantity and unit price snapshot |
 | events | Timestamp, actor role, action and details for inventory and order changes |
 
-In production the server derives the customer ID with a keyed HMAC of the normalized phone number. The verification provider receives the number. The application holds it briefly for the pending challenge. Demo logins use random identities. Admin sessions are invalidated at process start. See supabase/migrations/001_mart.sql for PostgreSQL and schema.sql for constraints and indexes.
+In production the server derives the customer ID with a keyed HMAC of the normalized phone number. The verification provider receives the number. The application holds it briefly for the pending challenge. Demo logins use random identities. Admin sessions without Redis are invalidated at process start. See supabase/migrations/001_mart.sql for PostgreSQL and schema.sql for constraints and indexes.
 
 ### Textbelt mode
 

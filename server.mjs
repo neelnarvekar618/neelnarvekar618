@@ -1,3 +1,4 @@
+import * as cache from "./cache.mjs";
 import { sendCode, matches } from "./textbelt.mjs";
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
@@ -62,8 +63,9 @@ await atomic(async () => {
       demo ? 50 : 0,
     );
   }
-  await run("DELETE FROM sessions WHERE owner='admin'");
+  if (!cache.shared) await run("DELETE FROM sessions WHERE owner='admin'");
 });
+await cache.invalidate();
 const products = async () =>
   (await all("SELECT * FROM products ORDER BY id")).map((p) => ({
     ...p,
@@ -85,7 +87,13 @@ async function log(actor, action, detail) {
 }
 const limits = new Map(),
   challenges = new Map();
-function limit(key, max, period = 60000) {
+async function limit(key, max, period = 60000) {
+  if (cache.shared)
+    return check(
+      !(await cache.throttled(hash(key), max, period)),
+      429,
+      "Too many requests. Please wait and try again.",
+    );
   const now = Date.now();
   let b = limits.get(key);
   if (!b || b.until <= now) {
@@ -102,7 +110,7 @@ function purge() {
 setInterval(() => {
   for (const map of [limits, challenges])
     for (const [k, b] of map) if (b.until <= Date.now()) map.delete(k);
-  purge();
+  if (!cache.shared) purge();
 }, 60000).unref();
 async function twilio(phone, code) {
   const op = code ? "VerificationCheck" : "Verifications";
@@ -151,6 +159,7 @@ async function validSlot(t, except = "") {
     409,
     "Choose another pickup time.",
   );
+  if (postgres) await one("SELECT pg_advisory_xact_lock(202,?)", t / 1800000);
   check(
     (
       await one(
@@ -194,6 +203,11 @@ async function details(o, lines) {
 }
 async function place(owner, b) {
   check(typeof b.request === "string" && /^[a-z0-9-]{16,64}$/i.test(b.request));
+  if (postgres)
+    await one(
+      "SELECT pg_advisory_xact_lock(201,hashtext(?))",
+      owner + b.request,
+    );
   const prior = await one(
     "SELECT * FROM orders WHERE owner=? AND request=?",
     owner,
@@ -219,6 +233,15 @@ async function place(owner, b) {
       b.items.some(Boolean),
   );
   await validSlot(b.time);
+  if (postgres) {
+    const chosen = seed.map((_, i) => i).filter((i) => b.items[i]);
+    await all(
+      "SELECT id FROM products WHERE id IN (" +
+        chosen.map(() => "?").join(",") +
+        ") ORDER BY id FOR UPDATE",
+      ...chosen,
+    );
+  }
   const list = await products(),
     amount = list.reduce((sum, p) => sum + p.price * b.items[p.id], 0);
   check(b.amount === amount, 409, "Prices changed. Refresh your basket.");
@@ -257,7 +280,10 @@ async function place(owner, b) {
 }
 async function transition(owner, b, admin) {
   check(typeof b.code === "string");
-  const o = await one("SELECT * FROM orders WHERE code=?", b.code);
+  const o = await one(
+    "SELECT * FROM orders WHERE code=?" + (postgres ? " FOR UPDATE" : ""),
+    b.code,
+  );
   check(o && (admin || o.owner === owner), 404, "Order unavailable.");
   const next = { Scheduled: "Packing", Packing: "Ready", Ready: "Collected" };
   if (!admin)
@@ -280,7 +306,10 @@ async function transition(owner, b, admin) {
       "Invalid order transition.",
     );
     if (b.status === "Cancelled")
-      for (const l of await all("SELECT * FROM lines WHERE code=?", o.code)) {
+      for (const l of await all(
+        "SELECT * FROM lines WHERE code=? ORDER BY product",
+        o.code,
+      )) {
         movement.push({ id: l.product, delta: l.qty });
         await run(
           "UPDATE products SET stock=stock+?,revision=revision+1 WHERE id=?",
@@ -298,6 +327,11 @@ async function transition(owner, b, admin) {
   });
   return { ok: true };
 }
+async function mutate(fn) {
+  const value = await atomic(fn);
+  await cache.invalidate();
+  return value;
+}
 async function api(req, res, path) {
   const ip =
     env.TRUST_PROXY === "1"
@@ -314,25 +348,33 @@ async function api(req, res, path) {
       .find((x) => x.startsWith(cookie + "="))
       ?.slice(cookie.length + 1) || "",
   );
-  const owner = (
-    await one(
-      "SELECT owner FROM sessions WHERE token=? AND expires>?",
-      sid,
-      Date.now(),
-    )
-  )?.owner;
+  const owner =
+    sid === hash("")
+      ? null
+      : cache.shared
+        ? await cache.lookup(sid)
+        : (
+            await one(
+              "SELECT owner FROM sessions WHERE token=? AND expires>?",
+              sid,
+              Date.now(),
+            )
+          )?.owner;
   const logged = admin ? owner === "admin" : !!owner && owner !== "admin";
   async function session(id) {
     const raw = token(),
       ttl = id === "admin" ? 3600 : 86400;
-    await run("DELETE FROM sessions WHERE token=?", sid);
-    if (id)
-      await run(
-        "INSERT INTO sessions VALUES(?,?,?)",
-        hash(raw),
-        id,
-        Date.now() + ttl * 1000,
-      );
+    if (cache.shared) await cache.rotate(sid, hash(raw), id, ttl);
+    else {
+      await run("DELETE FROM sessions WHERE token=?", sid);
+      if (id)
+        await run(
+          "INSERT INTO sessions VALUES(?,?,?)",
+          hash(raw),
+          id,
+          Date.now() + ttl * 1000,
+        );
+    }
     res.setHeader(
       "Set-Cookie",
       cookie +
@@ -352,7 +394,7 @@ async function api(req, res, path) {
       403,
       "Origin or media type rejected.",
     );
-    limit("write" + ip, 160);
+    await limit("write" + ip, 160);
     let data = "",
       size = 0;
     for await (const chunk of req) {
@@ -369,34 +411,39 @@ async function api(req, res, path) {
   }
   const key = req.method + " " + path;
   if (key === "GET /api/store")
-    return { demo, logged, products: await products() };
+    return { demo, logged, products: await cache.catalog(products) };
   if (key === "POST /api/otp") {
-    limit("sms" + ip, demo ? 60 : 5, 600000);
+    await limit("sms" + ip, demo ? 60 : 5, 600000);
     check(typeof b.phone === "string" && /^[6-9]\d{9}$/.test(b.phone));
     const id = token();
     let expected;
     if (!demo) {
-      limit("phone" + hash(b.phone), 3, 600000);
-      limit("sms-global", 100, 3600000);
+      await limit("phone" + hash(b.phone), 3, 600000);
+      await limit("sms-global", 100, 3600000);
       if (provider === "textbelt") expected = await sendCode(id, b.phone);
       else check(await twilio(b.phone), 503, "SMS unavailable.");
     }
-    challenges.set(id, {
+    const pending = {
       expected,
       phone: b.phone,
       until: Date.now() + 300000,
       attempts: 0,
-    });
+    };
+    if (cache.shared) await cache.saveOTP(id, pending);
+    else challenges.set(id, pending);
     return { id };
   }
   if (key === "POST /api/login") {
-    const x = challenges.get(b.id);
+    check(typeof b.id === "string" && /^[0-9a-f]{64}$/.test(b.id));
+    const x = cache.shared ? await cache.takeOTP(b.id) : challenges.get(b.id);
     check(
-      x && x.until > Date.now() && x.attempts < 5 && !x.busy,
+      x &&
+        (cache.shared || (x.until > Date.now() && x.attempts < 5 && !x.busy)),
       400,
       "Request another OTP.",
     );
-    x.attempts++;
+    let consumed = false;
+    if (!cache.shared) x.attempts++;
     x.busy = true;
     try {
       const valid =
@@ -414,18 +461,27 @@ async function api(req, res, path) {
           ? "Incorrect OTP. Use 1234 for this demo."
           : "Incorrect or expired OTP.",
       );
-      challenges.delete(b.id);
+      if (cache.shared) {
+        check(
+          await cache.releaseOTP(b.id, x.lock, true),
+          400,
+          "Request another OTP.",
+        );
+        consumed = true;
+      } else challenges.delete(b.id);
       return session(
         demo
           ? "demo-" + token()
           : createHmac("sha256", env.PHONE_KEY).update(x.phone).digest("hex"),
       );
     } finally {
+      if (cache.shared && !consumed)
+        await cache.releaseOTP(b.id, x.lock, false);
       x.busy = false;
     }
   }
   if (key === "POST /api/admin/login") {
-    limit("admin" + ip, 6, 900000);
+    await limit("admin" + ip, 6, 900000);
     check(
       typeof b.key === "string" &&
         timingSafeEqual(
@@ -447,12 +503,13 @@ async function api(req, res, path) {
         owner,
       ),
     );
-  if (key === "POST /api/orders") return atomic(() => place(owner, b));
+  if (key === "POST /api/orders") return mutate(() => place(owner, b));
   if (key === "POST /api/orders/change" || key === "POST /api/admin/change")
-    return atomic(() => transition(owner, b, admin));
+    return mutate(() => transition(owner, b, admin));
   if (key === "GET /api/admin/dashboard")
     return {
       demo,
+      cache: cache.shared ? "Redis" : "Local",
       database: postgres ? "PostgreSQL" : "SQLite",
       products: await products(),
       orders: await detailedOrders(
@@ -463,7 +520,7 @@ async function api(req, res, path) {
       events: await all("SELECT * FROM events ORDER BY id DESC LIMIT 100"),
     };
   if (key === "POST /api/admin/stock")
-    return atomic(async () => {
+    return mutate(async () => {
       check(
         [b.stock, b.id, b.revision, b.price].every(Number.isSafeInteger) &&
           b.stock >= 0 &&
@@ -534,6 +591,7 @@ const server = createServer(async (req, res) => {
   try {
     let path = new URL(req.url, origin).pathname;
     if (path === "/healthz") {
+      check(cache.ready(), 503, "Cache unavailable.");
       await one("SELECT 1");
       return res.end('{"ok":true}');
     }
@@ -545,7 +603,7 @@ const server = createServer(async (req, res) => {
     res.setHeader("Content-Type", mime[path.split(".").pop()]);
     res.end(files.get(path));
   } catch (e) {
-    res.statusCode = e.http || 500;
+    res.statusCode = e.http || (cache.ready() ? 500 : 503);
     if (!e.http) console.error("Unhandled request error", e.code || e.name);
     res.end(
       JSON.stringify({ error: e.http ? e.message : "Service unavailable." }),
@@ -557,4 +615,9 @@ server.listen(port, env.HOST || "0.0.0.0", () =>
   console.log("MR MART", env.MODE, origin),
 );
 for (const signal of ["SIGTERM", "SIGINT"])
-  process.once(signal, () => server.close(() => close()));
+  process.once(signal, () =>
+    server.close(() => {
+      cache.disconnect();
+      close();
+    }),
+  );

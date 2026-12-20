@@ -6,7 +6,11 @@ import {
 } from "node:crypto";
 
 // Only the free shared key is allowed. Never retry using a paid account.
-const secret = randomBytes(32);
+const secret = process.env.PHONE_KEY
+  ? createHmac("sha256", process.env.PHONE_KEY)
+      .update("textbelt-challenge-v1")
+      .digest()
+  : randomBytes(32);
 const digest = (id, code) =>
   createHmac("sha256", secret)
     .update(id + ":" + code)

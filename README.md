@@ -32,3 +32,5 @@ For hosted inventory see [SUPABASE.md](SUPABASE.md). See [OPERATIONS.md](OPERATI
 ## Free SMS option
 
 The supplied Render blueprint and .env.example select **SMS_PROVIDER=textbelt**. This uses the free Textbelt key for a low-volume trial with Indian mobile numbers. The provider offers one free text per day. Delivery and shared-host quota are not guaranteed. For hosted inventory see [SUPABASE.md](SUPABASE.md). See [OPERATIONS.md](OPERATIONS.md) before enabling real traffic. The local demo always uses 1234 without sending SMS.
+
+See [SCALE.md](SCALE.md) for the Redis-first catalog and local session benchmark.

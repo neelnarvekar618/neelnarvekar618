@@ -33,7 +33,7 @@ Set `MODE=production` and `SMS_PROVIDER=textbelt` in the **web service** environ
 
 ## Render
 
-1. Follow SUPABASE.md to apply the migration in a dedicated project. Configure DATABASE_URL as a server secret. The blueprint uses a free Node web service with external PostgreSQL. No Render disk is required.
+1. Follow SUPABASE.md to apply the migration in a dedicated project. Configure DATABASE_URL and REDIS_URL as server secrets. See SCALE.md. The blueprint uses a free Node web service with external PostgreSQL. No Render disk is required.
 2. Deploy the mr-mart-fullstack branch. Run npm ci --ignore-scripts && npm test for build and node server.mjs for start. Confirm the /healthz check and the HTTPS origin. The blueprint generates staff and phone keys. Keep these private. Verify service costs before provisioning. 
 3. Confirm HTTPS and the canonical origin. Verify SMS using an approved phone and check both valid and invalid codes. Verify the admin key privately. Do not share credentials with reviewers.
 4. The initial production catalog has zero available stock. Verify branding, product information, price, pickup hours and business policies before publishing. Enter the correct stock through Inventory. Submit a controlled counter-payment order and reconcile inventory. Only open traffic after review.

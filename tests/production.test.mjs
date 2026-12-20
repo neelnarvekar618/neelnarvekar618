@@ -15,6 +15,7 @@ test("production settings with stubbed SMS service", async (t) => {
     {
       env: {
         ...process.env,
+        REDIS_URL: "",
         DATABASE_URL: "",
         MODE: "production",
         SMS_PROVIDER: "twilio",

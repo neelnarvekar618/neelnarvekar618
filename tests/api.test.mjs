@@ -13,7 +13,8 @@ function start(extra = {}) {
   return spawn(process.execPath, ["server.mjs"], {
     env: {
       ...process.env,
-      DATABASE_URL: process.env.TEST_DATABASE_URL||"",
+      REDIS_URL: process.env.TEST_REDIS_URL || "",
+      DATABASE_URL: process.env.TEST_DATABASE_URL || "",
       HOST: "127.0.0.1",
       MODE: "demo",
       PORT: "38477",
@@ -124,14 +125,19 @@ test("MR MART integration", async (t) => {
     },
   );
   await t.test(
-    "restart keeps orders, invalidates staff and restores stock exactly once",
+    "restart keeps orders, checks staff session and restores stock exactly once",
     async () => {
       proc.kill();
       await once(proc, "exit");
       proc = start();
       await once(proc.stdout, "data");
       assert.equal((await call("orders", undefined, buyer)).data[0].code, code);
-      await call("admin/dashboard", undefined, staff, 401);
+      await call(
+        "admin/dashboard",
+        undefined,
+        staff,
+        process.env.TEST_REDIS_URL ? 200 : 401,
+      );
       await call("orders/change", { code, status: "Cancelled" }, buyer);
       await call("orders/change", { code, status: "Cancelled" }, buyer, 409);
       assert.equal((await inventory())[0].stock, 1);

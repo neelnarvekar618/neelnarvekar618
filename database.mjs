@@ -91,8 +91,7 @@ export async function atomic(fn) {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    // Serialize writes for this single-store deployment, including slot capacity checks.
-    await client.query("SELECT pg_advisory_xact_lock(716403021)");
+
     const result = await context.run(client, fn);
     await client.query("COMMIT");
     return result;

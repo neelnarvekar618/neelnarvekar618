@@ -27,6 +27,6 @@ postgresql://mart_runtime.PROJECT_REF:URL_ENCODED_PASSWORD@SESSION_POOLER_HOST:5
 
 Run npm ci --ignore-scripts and npm test for local SQLite and SMS stub tests. Run the migration on a fresh disposable PostgreSQL database and set TEST_DATABASE_URL only for node --test tests/api.test.mjs to run the purchase and concurrency suite there. This test writes demo orders and changes stock. Do not use a live project. The normal test suite does not use DATABASE_URL. The local npm run demo command always selects SQLite.
 
-The backend uses parameterized queries, a five-connection pool and a transaction-scoped PostgreSQL advisory lock to serialize store mutations. Keep a single web instance while OTP challenges and rate limits are process-local. Use database backups before upgrades. The SQLite backup script cannot back up PostgreSQL.
+The backend uses parameterized queries, a five-connection pool and transaction-scoped locks by checkout request and pickup slot plus row locks for order changes and inventory. Configure REDIS_URL for shared OTP challenges, sessions, rate limits and catalog caching. Read SCALE.md for test scope and throughput constraints. Use database backups before upgrades. The SQLite backup script cannot back up PostgreSQL.
 
 [Supabase connection documentation](https://supabase.com/docs/guides/database/connecting-to-postgres)

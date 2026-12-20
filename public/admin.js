@@ -34,7 +34,7 @@ async function load() {
   $("mode").textContent = data.demo
     ? "DEMO · SIMULATED PAYMENTS"
     : "VASHI · PAY AT PICKUP";
-  $("mode").textContent += " · " + data.database;
+  $("mode").textContent += " · " + data.database + " · " + data.cache;
   draw();
 }
 function draw() {
