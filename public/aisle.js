@@ -1,13 +1,8 @@
-import { lanes, nearest, free, route } from "./floor.js";
+import { zones, lanes, nearest, free, route } from "./floor.js";
 import * as T from "./three.js";
 import { names, surface, W, H, front, labels } from "./labels.js";
 
-// Two long shelves and one end display per walkable aisle.
-export const zones = [
-  [9, 10, 11, 7, 2],
-  [0, 3, 1, 14, 8],
-  [4, 5, 13, 12, 6],
-];
+export { zones };
 const pi = Math.PI,
   V = T.Vector3,
   clamp = T.MathUtils.clamp;
@@ -50,7 +45,7 @@ function polishedTile(map) {
      vec2 roof=tileWorld.xz-3.88*eye.xz/max(eye.y,.1);
      float rail=abs(abs(mod(roof.x+2.6,5.2)-2.6)-1.6);
      float strip=(1.-smoothstep(.01,.28,rail))*smoothstep(.0,.13,abs(mod(roof.y,2.)-1.));
-     strip*=1.-smoothstep(7.,8.,abs(roof.x));
+     strip*=1.-smoothstep(75.,80.,abs(roof.x));
      strip*=1.-smoothstep(13.,16.,abs(roof.y-1.));
      float aisleLight=.91+.085*cos(tileWorld.x*1.208);
      outgoingLight*=aisleLight*(1.-.44*side);
@@ -419,9 +414,12 @@ function room(scene, atlas, art, products, displays) {
   }
   const map = texture(d.canvas);
   map.wrapS = map.wrapT = T.RepeatWrapping;
-  map.repeat.set(6, 11);
-  const floor = new T.Mesh(new T.PlaneGeometry(16, 30), polishedTile(map));
+  const mid = (lanes[0] + lanes.at(-1)) / 2;
+  const width = lanes.at(-1) - lanes[0] + 5.6;
+  map.repeat.set(width * 0.375, 11);
+  const floor = new T.Mesh(new T.PlaneGeometry(width, 30), polishedTile(map));
   floor.rotation.x = -pi / 2;
+  floor.position.x = mid;
   floor.position.z = 1.2;
   scene.add(floor);
   const shadow = surface(64, 64);
@@ -440,27 +438,27 @@ function room(scene, atlas, art, products, displays) {
     m.position.set(x, 0.004, z);
     scene.add(m);
   }
-  box(0, 4.55, 1.2, 16, 0.16, 30, "#deded8");
+  box(mid, 4.55, 1.2, width, 0.16, 30, "#deded8");
   for (let z = -13; z < 16; z += 2) {
-    box(0, 4.31, z, 16, 0.24, 0.13, "#bbbdb7");
-    for (const x of [-6.8, -3.6, -1.6, 1.6, 3.6, 6.8]) {
+    box(mid, 4.31, z, width, 0.24, 0.13, "#bbbdb7");
+    for (const x of lanes.flatMap(x => [x-1.6,x+1.6])) {
       box(x, 3.94, z, 0.17, 0.09, 1.94, "#aeb4ad");
       box(x, 3.88, z, 0.14, 0.045, 1.89, "#ffffff", cube, flat);
       box(x, 4.13, z, 0.018, 0.37, 0.018, steel);
     }
   }
-  for (const x of [-5.2, 0, 5.2]) {
+  for (const x of lanes) {
     box(x, 4.05, 1.2, 0.07, 0.075, 29.8, "#ba3830");
     for (let z = -12; z < 16; z += 3)
       box(x, 3.99, z, 0.09, 0.09, 0.09, "#9e302b");
   }
   for (const side of [-1, 1]) {
-    box(side * 7.915, 2.25, 1.2, 0.15, 4.5, 30, cream);
-    box(side * 7.804, 3.25, 1.2, 0.07, 0.7, 30, green);
+    box(mid + side * (width/2 - .085), 2.25, 1.2, 0.15, 4.5, 30, cream);
+    box(mid + side * (width/2 - .196), 3.25, 1.2, 0.07, 0.7, 30, green);
     const z = side < 0 ? -13.55 : 15.98;
-    box(0, 2.25, z, 16, 4.5, 0.15, cream);
-    box(0, 3.2, z - side * 0.1, 16, 1.05, 0.09, green, cube, flat);
-    box(0, 2.64, z - side * 0.1, 16, 0.08, 0.09, "#ffbd16");
+    box(mid, 2.25, z, width, 4.5, 0.15, cream);
+    box(mid, 3.2, z - side * 0.1, width, 1.05, 0.09, green, cube, flat);
+    box(mid, 2.64, z - side * 0.1, width, 0.08, 0.09, "#ffbd16");
   }
   const front = new T.Group();
   front.position.z = 15.8;
@@ -471,7 +469,7 @@ function room(scene, atlas, art, products, displays) {
   sign(scene, -5.2, 3.2, -13.38, 3.1, 0.58, "DAIRY & EGGS", green);
   sign(scene, 5.2, 3.2, -13.38, 3.1, 0.58, "OILS & GHEE", green);
   const offers = products.filter((p) => p.listPrice > p.price && p.stock);
-  for (const x of [-7.27, -2.6, 2.6, 7.27]) {
+  for (const x of [lanes[0]-2.07, ...lanes.slice(1).map(x => x-2.6), lanes.at(-1)+2.07]) {
     shade(x, 0, 2.44, 19.5);
     for (const side of [-1, 1]) {
       const end = new T.Group();
@@ -524,7 +522,7 @@ function room(scene, atlas, art, products, displays) {
         0.05,
         2.35,
         0.38,
-        "AISLE  0" + (i + 1),
+        "AISLE  " + String(i+1).padStart(2,"0"),
         green,
         "#ffdf50",
       );
@@ -535,11 +533,7 @@ function room(scene, atlas, art, products, displays) {
         0.05,
         2.35,
         0.23,
-        [
-          "Breakfast  •  Snacks",
-          "Bakery  •  Fresh produce",
-          "Staples  •  Cooking",
-        ][i],
+        zones[i].slice(0,2).map(c => names[c]).join(" • "),
         green,
       );
 
@@ -564,7 +558,7 @@ function room(scene, atlas, art, products, displays) {
       0.945,
       0.7,
       0.44,
-      "0" + (i + 1),
+      String(i+1).padStart(2,"0"),
       "#ffcc30",
       "#174431",
     );
@@ -641,9 +635,9 @@ export function build(canvas, products, art, events) {
     powerPreference: "high-performance",
   });
   const scene = new T.Scene(),
-    camera = new T.PerspectiveCamera(66, 1, 0.035, 40);
+    camera = new T.PerspectiveCamera(66, 1, 0.035, 95);
   scene.background = new T.Color("#fbfaf3");
-  scene.fog = new T.FogExp2(0xf6fff6, 0.018);
+  scene.fog = new T.FogExp2(0xf6fff6, 0.045);
   const sky = new T.HemisphereLight(0xfffefa, 0xe2dbd0, 2.24);
   const lamp = new T.DirectionalLight(0xfffdf6, 1.08);
   lamp.position.set(3, 7, 2);
@@ -691,10 +685,10 @@ export function build(canvas, products, art, events) {
     then = 0;
   const keys = new Set();
   camera.position.set(0, 1.51, 6.85);
-  // Additional ranges use one rotating fixture. Only its 40 labels are uploaded.
+  // Share the original atlas. Reclaim extra textures when shelves leave the window.
   function localBatch(parent, items) {
     if (items.every((p) => p.id < 600)) return batch(parent, atlas, art);
-    const sheet = labels(items);
+    const sheet = labels(items, .75);
     const local = new T.MeshBasicMaterial({ map: texture(sheet.canvas) });
     local.userData.temporary = true;
     return batch(parent, local, sheet);
@@ -708,8 +702,7 @@ export function build(canvas, products, art, events) {
   ) {
     const row = new T.Group(),
       end = side === 0;
-    const step = end ? 0.485 : 1.12,
-      width = step * 8;
+    const width = end ? 3.88 : 8.96, columns = Math.ceil(items.length / 5), step = width / columns;
     if (end) row.position.z = -12.94;
     else {
       row.rotation.y = (-side * pi) / 2;
@@ -724,7 +717,7 @@ export function build(canvas, products, art, events) {
     box(0, 0.05, -0.25, width, 0.09, 0.51, "#154532");
     box(0, 2.45, -0.22, width, 0.39, 0.49, end ? "#172623" : green, cube, flat);
     if (end) {
-      const titles =
+      const titles = category >= 15 ? [names[category]] :
         category === 2
           ? ["Dairy", "Yogurt", "Fresh milk", "Cheese"]
           : category === 8
@@ -733,10 +726,10 @@ export function build(canvas, products, art, events) {
       titles.forEach((t, j) =>
         sign(
           row,
-          ((j - 1.5) * width) / 4,
+          ((j - (titles.length-1)/2) * width) / titles.length,
           2.44,
           0.035,
-          width / 4,
+          width / titles.length,
           0.27,
           t,
           "#172623",
@@ -751,11 +744,11 @@ export function build(canvas, products, art, events) {
           0.03,
           2.2,
           0.385,
-          names[category],
+          names[items[j<0?0:items.length-1].category],
           green,
         );
       for (let k = -3; k <= 3; k += 2)
-        box(k * step, 2.45, 0.033, 0.072, 0.072, 0.006, "#ffdb56", cube, flat);
+        box(k * (width / 8), 2.45, 0.033, 0.072, 0.072, 0.006, "#ffdb56", cube, flat);
     }
     for (let k = 0; k <= 5; k++) {
       const y = 0.245 + k * 0.4;
@@ -778,23 +771,23 @@ export function build(canvas, products, art, events) {
       box(0, y + 0.037, 0.055, width, 0.009, 0.017, "#dadad2");
     }
     for (let j = -4; j <= 4; j += 2) {
-      box(j * step, 1.24, -0.42, 0.035, 2.06, 0.055, "#bcc3be");
+      box(j * (width / 8), 1.24, -0.42, 0.035, 2.06, 0.055, "#bcc3be");
       if (end) {
-        box(j * step, 1.2, 0.09, 0.038, 2.18, 0.045, "#18211f");
+        box(j * (width / 8), 1.2, 0.09, 0.038, 2.18, 0.045, "#18211f");
         if (j < 4)
-          box(j * step + 0.069, 1.26, 0.13, 0.022, 0.53, 0.027, "#273732");
+          box(j * (width / 8) + 0.069, 1.26, 0.13, 0.022, 0.53, 0.027, "#273732");
       }
     }
     if (end) {
       for (let j = -3; j <= 3; j += 2) {
         const door = new T.Mesh(
-          new T.PlaneGeometry(step * 2 - 0.046, 1.994),
+          new T.PlaneGeometry((width / 8) * 2 - 0.046, 1.994),
           glass,
         );
-        door.position.set(j * step, 1.244, 0.104);
+        door.position.set(j * (width / 8), 1.244, 0.104);
         row.add(door);
         box(
-          j * step - step + 0.034,
+          j * (width / 8) - (width / 8) + 0.034,
           1.24,
           0.092,
           0.014,
@@ -810,10 +803,10 @@ export function build(canvas, products, art, events) {
     row.updateMatrixWorld(true);
     items.forEach((p, k) => {
       const level = k % 5,
-        x = (Math.floor(k / 5) - 3.5) * step,
+        x = (Math.floor(k / 5) - (columns-1)/2) * step,
         y = 0.245 + level * 0.4;
       const { bottle, jar, bag } = styles[p.id],
-        n = end ? 3 : bottle ? 6 : jar ? 5 : 4;
+        n = columns > 8 ? (end ? 1 : 2) : end ? 2 : bottle ? 5 : 4;
       const w = ((step - 0.07) / n) * 0.94,
         h = bottle
           ? 0.325
@@ -829,8 +822,8 @@ export function build(canvas, products, art, events) {
           const dx = x + ((j - (n - 1) / 2) * (step - 0.07)) / n;
           pack(p.id, dx, y + 0.034, z, w, h);
         }
-      for (const j of end ? [0] : [-0.25, 0.25])
-        label(x + j, y, 0.062, 0.29, 0.071, p.id, true);
+      for (const j of step < .8 ? [0] : [-0.25, 0.25])
+        label(x + j, y, 0.062, Math.min(.29,step*.8), 0.071, p.id, true);
       if (p.stock && p.listPrice > p.price) {
         box(
           x + step * 0.41,
@@ -866,9 +859,27 @@ export function build(canvas, products, art, events) {
     });
     finish();
   }
+  const ranges = zones.map(zone => zone.flatMap(c => products.filter(p => p.category === c)));
+  let targets = [];
   function load(index) {
     if (index === current) return;
 
+    for (const row of [...aisle.children]) {
+      if (Math.abs(row.userData.lane-index) <= 1) continue;
+      clear(row);
+      aisle.remove(row);
+    }
+    for (const [id, slot] of slots)
+      if (Math.abs(slot.lane-index) > 1) slots.delete(id);
+    for (let lane=Math.max(0,index-1); lane<=Math.min(index+1,lanes.length-1); lane++) {
+      if (aisle.children.some(row => row.userData.lane === lane)) continue;
+      const range = ranges[lane];
+      for (let i=0; i<5; i++) {
+        const items = range.slice(i*range.length/5,(i+1)*range.length/5);
+        if (items.length) shelf(items[0].category, i===4 ? 0 : i<2 ? -1 : 1, i%2===1, lane, items);
+      }
+    }
+    targets = [...slots.values(), ...displays];
     current = index;
     events.aisle(index);
 
@@ -942,7 +953,7 @@ export function build(canvas, products, art, events) {
         .applyAxisAngle(new V(0, 1, 0), yaw);
       speed.lerp(move.multiplyScalar(2.45), 1 - Math.exp(-dt * 11));
       // Slide along the faces of fixtures. Cross through the two open ends only.
-      const x = clamp(pos.x + speed.x * dt, -7.07, 7.07),
+      const x = clamp(pos.x + speed.x * dt, lanes[0]-1.87, lanes.at(-1)+1.87),
         z = clamp(pos.z + speed.z * dt, -12.03, 15.02);
       if (free(x, pos.z)) pos.x = x;
       if (free(pos.x, z)) pos.z = z;
@@ -980,24 +991,9 @@ export function build(canvas, products, art, events) {
   function locate(p) {
     stop();
     speed.set(0, 0, 0);
-    if (!slots.has(p.id)) {
-      const old = aisle.children.find((row) => row.userData.category >= 14);
-      clear(old);
-      aisle.remove(old);
-      for (const [id, slot] of slots)
-        if (slot.p.category >= 14) slots.delete(id);
-      const offset = Math.floor(p.id / 40) * 40;
-      if (p.category === 14) shelf(14, 1, true, 1);
-      else shelf(p.category, 1, true, 1, products.slice(offset, offset + 40));
-      targets = [...slots.values(), ...displays];
-    }
-    load(
-      p.category >= 14
-        ? 1
-        : zones.findIndex((zone) => zone.includes(p.category)),
-    );
+    load(zones.findIndex(zone => zone.includes(p.category)));
     const { side, center } = slots.get(p.id);
-    const dist = 1.48;
+    const dist = 1.12;
     camera.position.set(
       side ? center.x - side * dist : center.x,
       1.58,
@@ -1178,12 +1174,6 @@ export function build(canvas, products, art, events) {
     }
     requestAnimationFrame(animate);
   }
-  zones.forEach((zone, lane) =>
-    zone.forEach((c, i) =>
-      shelf(c, i === 4 ? 0 : i < 2 ? -1 : 1, i % 2 === 1, lane),
-    ),
-  );
-  let targets = [...slots.values(), ...displays];
   load(events.initial);
   reset();
   if (!reduced) guide(true);
@@ -1214,4 +1204,3 @@ export function build(canvas, products, art, events) {
     },
   };
 }
-

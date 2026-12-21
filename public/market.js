@@ -214,7 +214,7 @@ function find() {
       element(
         results,
         "p",
-        "Choose a department, then Locate to bring a product to its shelf. Extended ranges appear in aisle 02.",
+        "Choose a department, then Locate to jump to its shelf.",
       );
       names.forEach((name, i) => {
         const b = button(results, name, () => render(i), "group");
@@ -238,7 +238,7 @@ function find() {
       function more() {
         for (const p of list.slice(cursor, cursor + 40)) {
           const row = line(results, p);
-          button(row, "Locate", () => locate(p));
+          button(row, "Locate · " + String(1+zones.findIndex(z=>z.includes(p.category))).padStart(2,"0"), () => locate(p));
         }
         cursor += 40;
         if (cursor < list.length) {
@@ -264,7 +264,7 @@ function find() {
 function help() {
   open("Shopping in 3D");
   for (const t of [
-    "Auto walk takes you through all three aisles. Drag or steer to take control. Cross between aisles at either end. Turn back toward the entrance for billing.",
+    "Auto walk takes you through all 16 aisles. Drag or steer to take control. Cross between aisles at either end. Turn back toward the entrance for billing.",
     "Tap a product for a close-up. Drag to rotate. Aim at a product and press Add for quick shopping. The cart and prices are shared with the regular store.",
     "Keyboard controls · WASD to walk, Q/E to turn, R/F to look up or down, Space to pick, and C for your cart.",
   ])
@@ -353,12 +353,13 @@ async function start() {
   art = labels(products.slice(0, 600));
   const thumb = art.thumb;
   art.thumb = (id) => (id < 600 ? thumb(id) : labels([products[id]]).thumb(id));
-  const buttons = Array.from(document.querySelectorAll("#zones button"));
-  buttons.forEach((b, i) => {
-    b.title = zones[i].map((c) => names[c]).join(", ");
-    b.setAttribute("aria-label", "Aisle " + (i + 1) + " · " + b.title);
-    b.onclick = () => view.enter(i);
-  });
+  const selector = $("aisleSelect");
+  const titles = ["Breakfast","Fresh food","Staples","Rice + nuts","Pulses","Flours","Spices + sauces","Namkeen","Chocolate","Cereal + juice","Frozen","Cleaning","Hair + bath","Care + stationery","Kitchen","Linen + clothes"];
+  zones.forEach((zone,i) => selector.add(new Option(
+    String(i+1).padStart(2,"0")+" · "+titles[i], i)));
+  selector.onchange = () => view.enter(selector.selectedIndex);
+  $("previous").onclick = () => view.enter((selector.selectedIndex+zones.length-1)%zones.length);
+  $("next").onclick = () => view.enter((selector.selectedIndex+1)%zones.length);
   const requested = Number(new URLSearchParams(location.search).get("zone"));
   view = build(canvas, products, art, {
     walking(active) {
@@ -370,9 +371,7 @@ async function start() {
     },
     initial: Number.isInteger(requested) && zones[requested] ? requested : 0,
     aisle(index) {
-      buttons.forEach((b, i) =>
-        b.setAttribute("aria-pressed", String(i === index)),
-      );
+      selector.selectedIndex = index;
     },
     focus,
     pick: inspectPack,

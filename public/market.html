@@ -47,7 +47,7 @@
       <a href="/shop">Shop in list view</a>
     </section>
     <section id="controls" hidden>
-      <div id="zones" role="group" aria-label="Change aisle"><span>Aisle</span><button>01</button><button>02</button><button>03</button></div>
+      <div id="zones" role="group" aria-label="Change aisle"><button id="previous" aria-label="Previous aisle">‹</button><select id="aisleSelect" aria-label="Choose aisle"></select><button id="next" aria-label="Next aisle">›</button></div>
       <button id="tour">Auto walk</button><button id="billing" hidden>Review basket →</button><div id="pad">
         <button data-key="w" aria-label="Forward">↑</button
         ><button data-key="a" aria-label="Move left">←</button
@@ -75,4 +75,3 @@
     </dialog>
   </body>
 </html>
-

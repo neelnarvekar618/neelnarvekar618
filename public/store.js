@@ -197,22 +197,19 @@ walk.setAttribute("aria-label", "Roam MR MART");
 document.body.append(walk);
 if (route === "/") {
   $("roam").hidden = false;
-  [
-    [9, 10, 11, 7, 2],
-    [0, 3, 1, 14, 8],
-    [4, 5, 13, 12, 6],
-  ].forEach((departments, index) => {
+  $("walkRows").style.cssText = "max-height:260px;overflow:auto";
+  import("/floor.js").then(({zones}) => zones.forEach((departments, index) => {
     const row = document.createElement("button");
     row.dataset.roam = index;
     row.innerHTML =
-      "<b>0" +
-      (index + 1) +
+      "<b>" +
+      String(index+1).padStart(2,"0") +
       "</b><span>" +
       departments.map((i) => C[i]).join(" · ") +
       "</span>" +
       icon("arrow");
     $("walkRows").append(row);
-  });
+  }));
 } else $("roam").remove();
 function finishWalk(action) {
   if (!walk.open) return;
