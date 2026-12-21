@@ -15,9 +15,24 @@ test("production settings with stubbed SMS service", async (t) => {
     {
       env: {
         ...process.env,
+        RENDER: "false",
+        STAFF_JSON: "[]",
+        BRANCHES_JSON: "",
+        RAZORPAY_KEY_ID: "",
         REDIS_URL: "",
         DATABASE_URL: "",
         MODE: "production",
+        BRANCHES_JSON: JSON.stringify([
+          {
+            id: "vashi",
+            name: "Vashi",
+            address: "Sample store",
+            lat: 19,
+            lng: 73,
+            fee: 29,
+            pin: "400703",
+          },
+        ]),
         SMS_PROVIDER: "twilio",
         DB_PATH: dir + "/prod.sqlite",
         PORT: "38478",
@@ -63,7 +78,7 @@ test("production settings with stubbed SMS service", async (t) => {
   while (new Date(time + 19800000).getUTCHours() !== 11) time += 1800000;
   const body = {
     request: randomUUID(),
-    items: [1, ...Array(23).fill(0)],
+    items: [1, ...Array(249).fill(0)],
     amount: 32,
     time,
   };

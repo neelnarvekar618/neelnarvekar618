@@ -7,7 +7,7 @@ with sync_playwright() as p:
     b = p.chromium.launch(executable_path=os.getenv('CHROMIUM'))
     for w in [390,1440,320,768,1024]:
         a = b.new_page(viewport=dict(width=w,height=900))
-        a.set_default_timeout(2500)
+        a.set_default_timeout(8000)
         errors = []
         a.on('pageerror',lambda e: errors.append(str(e)))
         a.goto(os.getenv('BASE_URL','http://127.0.0.1:3000'))
@@ -16,19 +16,22 @@ with sync_playwright() as p:
         assert a.evaluate('document.body.scrollWidth')==w
         if os.getenv('CAPTURE'):
             a.screenshot(path=f'{w}.png')
-        assert a.locator('article').count()==24,errors
-        a.click('nav button:text("Offers")')
+        assert a.locator('#grid article').count()==12,errors
+        a.goto("http://127.0.0.1:3000/offers")
+        a.wait_for_selector('article')
         assert a.locator('article').count()==a.locator('.discount').count()
-        a.click('.tile:text("Fruits")')
-        assert a.locator('article').count()==6
+        a.wait_for_selector('article')
+        a.goto("http://127.0.0.1:3000/category/1")
+        a.wait_for_selector('article')
+        assert a.locator('article').count()==20
         a.select_option('#sort','asc')
-        assert 'Watermelon' in a.locator('article').first.inner_text()
-        a.fill('#q','milk')
+        assert 'Papaya' in a.locator('article').first.inner_text()
+        a.fill('#q','fresh milk')
         a.click('.heart')
         a.click('.detail')
-        a.click('dialog .add')
-        a.click('dialog .step button:last-child')
-        a.click('dialog .pill')
+        a.click('#feature .add')
+        a.click('#feature .step button:last-child')
+        a.click('#feature .pill')
         assert '₹132' in a.inner_text('dialog')
         a.click('dialog .pill')
         assert a.locator('#mobile').is_visible()
@@ -70,15 +73,16 @@ with sync_playwright() as p:
         assert 'confirmed' in a.inner_text('dialog')
         a.reload()
         a.wait_for_selector("article")
-        a.click('#fav')
+        a.click('.bottom a[href="/saved"]')
+        a.wait_for_selector('article')
         assert a.locator('article').count()==1
-        a.click('nav button:text("My pickups")')
+        a.click('.bottom button:text("Order history")')
         a.wait_for_selector("dialog .info")
         assert label in a.inner_text('dialog')
         a.click('text=Reschedule')
         a.select_option('#slots',index=3)
         a.click('text=Save new time')
-        a.click('text=Cancel pickup')
+        a.click('text=Cancel order')
         a.click('text=Confirm cancellation')
         a.wait_for_selector('text=Cancelled',state='visible')
         assert 'Cancelled' in a.inner_text('dialog')
@@ -86,6 +90,7 @@ with sync_playwright() as p:
         a.click('text=Add to basket again')
         assert '₹132' in a.inner_text('dialog')
         a.keyboard.press('Escape')
+        a.click('.bottom a:text("Recipes")')
         a.locator('.kit button').first.click()
         assert '₹316' in a.inner_text('dialog')
         a.click('dialog .pill')

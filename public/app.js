@@ -1,4 +1,13 @@
 const icons = {
+  cart: "M2 3h3l3 13h12l2-10H6M11 20a1 1 0 11-2 0 1 1 0 112 0M20 20a1 1 0 11-2 0 1 1 0 112 0",
+  home: "M3 10L12 2l9 8v11H3ZM9 21V13h6v8",
+  user: "M16 7a4 4 0 11-8 0 4 4 0 118 0M4 21v-2a8 6 0 0116 0v2",
+  grid: "M3 3h7v7H3ZM14 3h7v7h-7ZM3 14h7v7H3ZM14 14h7v7h-7Z",
+  bot: "M4 8h16v12H4ZM12 8V4H9M9 13v2m6-2v2M2 12v4m20-4v4",
+  clock: "M22 12a10 10 0 11-20 0 10 10 0 1120 0M12 6v6l4 2",
+  leaf: "M4 20L15 9M6 18C1 5 14 6 20 3Q22 24 6 18",
+  shield: "M12 2L3 6v6Q4 19 12 22Q20 19 21 12V6ZM8 12l3 3 5-6",
+  undo: "M3 4v6h6M3 10a9 9 0 11 2 9",
   store:
     "M3 10v11h18V10M2 9l2-6h16l2 6q-2 5-5 1-2 4-5 0-3 4-5 0-3 4-5-1M9 21v-7h6v7",
   pin: "M12 22S4 14 4 9a8 8 0 1116 0q0 5-8 13M15 9a3 3 0 11-6 0 3 3 0 016 0",
@@ -21,7 +30,23 @@ document
 const $ = (x) => document.getElementById(x),
   q = $("q"),
   m = $("modal"),
-  C = ["Vegetables", "Fruits", "Dairy & eggs", "Bakery", "Staples"],
+  C = [
+    "Vegetables",
+    "Fruits",
+    "Dairy & eggs",
+    "Bakery",
+    "Staples",
+    "Spices",
+    "Oil & ghee",
+    "Snacks",
+    "Drinks",
+    "Breakfast",
+    "Tea & coffee",
+    "Biscuits",
+    "Ready meals",
+    "Essentials",
+    "Nuts & seeds",
+  ],
   P = [];
 const notes = [
   "Slice for salads or cook down into a rich gravy.",
@@ -49,9 +74,28 @@ const notes = [
   "Blend into a creamy gravy. Contains tree nuts.",
   "Stir into pulao or pair with paneer.",
 ];
+const route = location.pathname,
+  productId = route.startsWith("/product/")
+    ? Number(route.split("/")[2])
+    : null;
+const params = new URLSearchParams(location.search);
+let page = Math.max(1, parseInt(params.get("page")) || 1);
+q.value = params.get("q") || "";
+$("sort").value = params.get("sort") || "";
+document.querySelectorAll("nav a").forEach((a) => {
+  if (a.pathname === route) a.setAttribute("aria-current", "page");
+});
 let cart = {},
   saved = [],
-  cat = "All",
+  cat = q.value
+    ? "All"
+    : route === "/offers"
+      ? "Deals"
+      : route === "/saved"
+        ? "Saved"
+        : route.startsWith("/category/")
+          ? C[Number(route.split("/")[2])]
+          : "All",
   sum = 0,
   n = 0,
   slot = "";
@@ -66,6 +110,7 @@ try {
     [cart, saved] = parsed;
 } catch {}
 function pic(i) {
+  if (i >= 24) return pack(P[i][0], P[i][4], i, "pic");
   if (i >= 8)
     return (
       '<div class="pic extra" style="background-position:' +
@@ -96,7 +141,7 @@ function step(i) {
         '" onclick="change(' +
         i +
         ',1)">+</button></div>'
-    : '<button class=add onclick="change(' + i + ',1)">Add ＋</button>';
+    : '<button class=add onclick="change(' + i + ',1)">ADD</button>';
 }
 function render() {
   if (!P.length) return;
@@ -108,7 +153,9 @@ function render() {
     n += cart[i] || 0;
     sum += p[2] * (cart[i] || 0);
   });
+  if (n && deliver) sum += shop.fee;
   $("count").textContent = n;
+  $("count").hidden = !n;
   $("float").innerHTML = n
     ? '<button class="pill between" onclick="basket()">' +
       n +
@@ -121,19 +168,9 @@ function render() {
       "</span></button>"
     : "";
   $("fav").className = saved.length ? "on" : "";
-  $("cats").innerHTML = C.map(
-    (c, i) =>
-      '<button class="tile ' +
-      (cat === c ? "active" : "") +
-      '" style="background:' +
-      ["#e6f4db", "#ffe6dc", "#e1f2fb", "#fff0ce", "#f0e8fb"][i] +
-      '" onclick="filter(C[' +
-      i +
-      '])">' +
-      c +
-      pic([4, 5, 2, 3, 6][i]) +
-      "</button>",
-  ).join("");
+  $("mobileCount").textContent = n ? "(" + n + ")" : "";
+  departments();
+  weekly();
   $("title").textContent = q.value
     ? "Search results"
     : cat === "All"
@@ -148,22 +185,62 @@ function render() {
       $("sort").value
     ] || 0;
   ids.sort((a, b) => rank(a) - rank(b));
+  const size = route === "/" && !q.value ? 12 : 24;
+  ids = ids.filter((i) => {
+    if (route === "/shop" && groups[group] && !q.value && !belongs(i, group))
+      return false;
+    const [name, , , old, c] = P[i];
+    return (
+      (cat === "All" ||
+        (cat === "Deals" && old) ||
+        cat === C[c] ||
+        (cat === "Saved" && saved.includes(i))) &&
+      (name + " " + C[c]).toLowerCase().includes(q.value.trim().toLowerCase())
+    );
+  });
+  const pages = Math.ceil(ids.length / size);
+  page = Math.min(page, pages || 1);
+  const href = (n) => {
+    const u = new URL(location.href);
+    u.search = "";
+    if (groups[group]) u.searchParams.set("group", group);
+    u.searchParams.set("page", n);
+    if (q.value) u.searchParams.set("q", q.value);
+    if ($("sort").value) u.searchParams.set("sort", $("sort").value);
+    return u.pathname + u.search;
+  };
+  const featured = route === "/" && !q.value;
+  $("pages").replaceChildren();
+  if (featured)
+    $("pages").innerHTML =
+      '<a class=pill href="/shop">Shop all ' + P.length + " products →</a>";
+  else if (pages > 1)
+    for (const n of [...new Set([1, page - 1, page, page + 1, pages])].filter(
+      (n) => n > 0 && n <= pages,
+    )) {
+      const a = document.createElement("a");
+      a.href = href(n) + "#shop";
+      a.textContent = n;
+      if (page === n) a.setAttribute("aria-current", "page");
+      $("pages").append(a);
+    }
+  if (route !== "/" && !q.value)
+    $("title").textContent =
+      productId !== null
+        ? "More groceries"
+        : cat === "All"
+          ? "All groceries"
+          : cat;
+  if (productId !== null) {
+    const [name, unit, price, old, c] = P[productId];
+    $("feature").innerHTML =
+      `<div>${pic(productId)}</div><div><a href="/category/${c}">${C[c]}</a><p>${unit} · ${stock[productId]} available at ${shop.name}</p><strong>₹${price}</strong> ${old ? "<s>₹" + old + "</s>" : ""}<p>${notes[productId] || "Check the pack for ingredients, allergens and storage instructions."}</p>${step(productId)} <button class=pill onclick="basket()">View basket · ₹${sum}</button></div>`;
+  }
   $("grid").innerHTML =
     ids
+      .slice((page - 1) * size, page * size)
       .map((i) => {
         const [name, unit, price, old, c] = P[i];
-        if (
-          !(
-            cat === "All" ||
-            (cat === "Deals" && old) ||
-            cat === C[c] ||
-            (cat === "Saved" && saved.includes(i))
-          ) ||
-          !(name + " " + C[c])
-            .toLowerCase()
-            .includes(q.value.trim().toLowerCase())
-        )
-          return "";
         return (
           "<article>" +
           (old
@@ -182,20 +259,22 @@ function render() {
           ')">' +
           icon("heart") +
           "</button>" +
-          '<button class=detail onclick="detail(' +
+          '<a class=detail href="/product/' +
           i +
-          ')">' +
+          '">' +
           pic(i) +
           "<h3>" +
           name +
-          "</h3></button><small>" +
+          "</h3></a><small>" +
           unit +
           '</small><div class="row between"><strong>₹' +
           price +
           (old ? " <s>₹" + old + "</s>" : "") +
           "</strong>" +
           step(i) +
-          "</div></article>"
+          '</div><button class=buy onclick="buy(' +
+          i +
+          ')">Buy now</button></article>'
         );
       })
       .join("") ||
@@ -204,8 +283,12 @@ function render() {
         ? "Tap a heart to save a grocery item."
         : "No groceries matched your search.") +
       "<button class=pill onclick=\"filter('All')\">Browse all</button></div>";
+  if (route === "/" && !q.value) {
+    $("title").textContent = "Market picks";
+    shelves();
+  }
   $("matches").textContent =
-    $("grid").querySelectorAll("article").length + " products";
+    (featured ? "12 of " : "") + ids.length + " products";
   document.body.classList.toggle("searching", !!q.value);
   try {
     localStorage.mrmartVashi = JSON.stringify([cart, saved]);
@@ -229,19 +312,24 @@ function jump() {
   $("shop").scrollIntoView({ behavior: "smooth" });
 }
 function filter(c) {
+  if (c === "All") return location.assign("/shop");
+  if (c === "Saved") return location.assign("/saved");
+  if (C.includes(c)) return location.assign("/category/" + C.indexOf(c));
+
   q.value = "";
   cat = c;
   render();
   jump();
 }
 q.oninput = () => {
+  page = 1;
   cat = "All";
   render();
   window.scrollTo(0, 0);
 };
 q.onkeydown = (e) => {
   if (e.key === "Enter") {
-    q.blur();
+    return location.assign("/shop?q=" + encodeURIComponent(q.value));
     jump();
   }
 };
@@ -259,14 +347,127 @@ function show(t, html) {
 }
 const shopBtn =
   "<button class=pill onclick=\"modal.close();filter('All')\">Start shopping</button>";
+let shops = [],
+  shop,
+  deliver = false,
+  address = "",
+  gatewayEnabled = false;
 function how() {
+  if (!shop) return;
   show(
-    "Pick up at MR MART",
-    "<p>Vashi, Navi Mumbai</p><div class=info><p>1. Add groceries to your basket.<br><br>2. Log in with your verification code and choose a free pickup slot. We’ll pack your groceries before you arrive.<br><br>3. Confirm your order. Show your pickup code at the counter.</p></div><small>Review pickup details before confirming.</small>" +
-      shopBtn,
+    "Choose your store",
+    `<p>${demo ? "Sample locations · " : ""}Pickup is free. Delivery is available within each store’s PIN code.</p>
+ <label>Find by PIN code<input id="areaPin" maxlength="6" inputmode="numeric" placeholder="Enter 6 digits"></label>
+ <button class="link" id="nearby">Use my location</button><small id="nearNote" role="status"></small>
+ <div id="storeList"></div>`,
   );
+  let ordered = shops.slice();
+  function list() {
+    if (!$("storeList")) return;
+    $("storeList").innerHTML =
+      ordered
+        .filter((x) => x.pin.startsWith($("areaPin").value.trim()))
+        .map(
+          (
+            x,
+          ) => `<div class="info storeCard"><b>${x.name}${x.id === shop.id ? " · Current" : ""}</b>
+ <small>${x.address} · ${x.pin}${x.km !== undefined ? " · " + x.km.toFixed(1) + " km" : ""}</small>
+ <div><button onclick="chooseStore('${x.id}',false)">Pickup</button><button onclick="chooseStore('${x.id}',true)">Delivery · ₹${x.fee}</button></div></div>`,
+        )
+        .join("") ||
+      "<p>No matching store. Clear the PIN to see all pickup locations.</p>";
+  }
+  $("areaPin").oninput = list;
+  $("nearby").onclick = () => {
+    const note = $("nearNote"),
+      fail = () =>
+        (note.textContent = "Location unavailable. Enter a PIN instead.");
+    if (!navigator.geolocation) return fail();
+    note.textContent = "Finding closest stores…";
+    navigator.geolocation.getCurrentPosition(
+      ({ coords: c }) => {
+        const rad = Math.PI / 180;
+        ordered = shops
+          .map((x) => ({
+            ...x,
+            km:
+              12742 *
+              Math.asin(
+                Math.sqrt(
+                  Math.sin(((x.lat - c.latitude) * rad) / 2) ** 2 +
+                    Math.cos(c.latitude * rad) *
+                      Math.cos(x.lat * rad) *
+                      Math.sin(((x.lng - c.longitude) * rad) / 2) ** 2,
+                ),
+              ),
+          }))
+          .sort((a, b) => a.km - b.km);
+        note.textContent = "Nearest first · straight-line distance";
+        list();
+      },
+      fail,
+      { timeout: 8000 },
+    );
+  };
+  list();
 }
-
+async function chooseStore(id, delivery) {
+  try {
+    const old = sum;
+    show("Updating basket", "<p>Checking stock and prices…</p>");
+    await refresh(id, delivery);
+    address = "";
+    const changed = [];
+    for (const i in cart)
+      if (cart[i] > stock[i]) {
+        changed.push(P[i][0]);
+        cart[i] = stock[i];
+      }
+    render();
+    if (changed.length || (old !== sum && n))
+      show(
+        "Review your basket",
+        `<p>${changed.length ? "Quantity updated for " + changed.join(", ") + "." : ""} New total ₹${sum} including fees.</p><button class=pill onclick="basket()">View basket</button>`,
+      );
+    else if (n) basket();
+    else m.close();
+  } catch (e) {
+    problem(e);
+  }
+}
+async function payNow(code) {
+  try {
+    show("Razorpay test checkout", "<p>Preparing your payment…</p>");
+    const config = await api("payments/start", { code });
+    if (!window.Razorpay)
+      await new Promise((ok, fail) => {
+        const script = document.createElement("script");
+        script.src = "https://checkout.razorpay.com/v1/checkout.js";
+        script.onload = ok;
+        script.onerror = () => fail(Error("Checkout unavailable"));
+        document.head.append(script);
+      });
+    m.close();
+    new window.Razorpay({
+      ...config,
+      name: "MR MART · Test",
+      handler: async (response) => {
+        try {
+          await api("payments/verify", response);
+          await orders();
+        } catch (e) {
+          problem(e);
+        }
+      },
+      modal: { ondismiss: () => orders() },
+    }).open();
+  } catch (e) {
+    show(
+      "Payment pending",
+      '<p>Check order history before retrying. Unpaid holds expire after 15 minutes.</p><button class=pill onclick="orders()">My orders</button>',
+    );
+  }
+}
 let signedIn = false,
   demo = false,
   challenge,
@@ -298,8 +499,22 @@ function problem(e) {
   );
   $("problem").textContent = e.message;
 }
-async function refresh() {
-  const data = await api("store");
+async function refresh(id = shop?.id || "vashi", mode = deliver) {
+  const data = await api("store?branch=" + encodeURIComponent(id));
+  shops = data.branches;
+  shop = shops.find((x) => x.id === data.branch);
+  try {
+    localStorage.mrStore = JSON.stringify([shop.id, mode]);
+  } catch {}
+  deliver = mode;
+  gatewayEnabled = data.gateway;
+  document.querySelector(".place div").innerHTML =
+    (deliver ? "Delivery" : "Pickup") +
+    " · " +
+    shop.name +
+    "<small>" +
+    shop.pin +
+    " · Change store</small>";
   demo = data.demo;
   signedIn = data.logged;
   stock = data.products.map((p) => p.stock);
@@ -307,15 +522,14 @@ async function refresh() {
     P[id] = [name, unit, price, listPrice > price ? listPrice : 0, category];
   });
   if (!demo) {
-    document.querySelector(".bar").textContent =
-      "MR MART · Vashi · Pay at pickup";
-    document.querySelector("footer span").textContent = "Store pickup · Vashi";
+    document.querySelector(".bar").textContent = "MR MART · Pickup & delivery";
+    document.querySelector("footer span").textContent = "MR MART · Navi Mumbai";
     document.querySelector(".band p").textContent =
-      "Reserve a pickup time and pay in store.";
+      "Find a nearby store and reserve your slot.";
   }
   $("account").textContent = signedIn ? "Log out" : "Log in";
   render();
-  recipes();
+  if ($("kits")) recipes();
 }
 async function signOut() {
   try {
@@ -412,25 +626,26 @@ function basket() {
   if (!n) return show("Your basket", "<p>Your basket is empty.</p>" + shopBtn);
   show(
     "Your basket",
-    P.map(([name, u, p], i) =>
-      cart[i]
-        ? '<div class="row between item">' +
-          pic(i) +
-          "<div><b>" +
-          name +
-          "</b><small>" +
-          u +
-          " · ₹" +
-          p * cart[i] +
-          "</small></div>" +
-          step(i) +
-          "</div>"
-        : "",
-    ).join("") +
+    budgetLine() +
+      P.map(([name, u, p], i) =>
+        cart[i]
+          ? '<div class="row between item">' +
+            pic(i) +
+            "<div><b>" +
+            name +
+            "</b><small>" +
+            u +
+            " · ₹" +
+            p * cart[i] +
+            "</small></div>" +
+            step(i) +
+            "</div>"
+          : "",
+      ).join("") +
       (savings
         ? "<div class=info>You saved ₹" + savings + " on this basket.</div>"
         : "") +
-      '<div class="row between"><b>Store pickup</b><b>Free</b></div><div class="row between"><b>Order total</b><strong>₹' +
+      `<div class="row between"><button class="switch" onclick="how()">${shop.name} · ${deliver ? "Delivery" : "Pickup"} · Change</button><b>${deliver ? "₹" + shop.fee : "Free"}</b></div><div class="row between"><b>Order total</b><strong>₹` +
       sum +
       '</strong></div><button class=pill onclick="pickup()">Checkout ' +
       icon("arrow") +
@@ -466,17 +681,19 @@ function pickup(edit = -1) {
       opts += '<option value="' + t + '">' + formatTime(t) + "</option>";
   }
   show(
-    edit < 0 ? "Choose pickup time" : "Change pickup time",
-    "<p>MR MART · Vashi, Navi Mumbai</p><div class=info><label>Pickup slots (IST)<select id=slots>" +
+    edit < 0
+      ? deliver
+        ? "Delivery details"
+        : "Choose pickup time"
+      : "Change time",
+    `<p>MR MART · ${edit < 0 ? shop.name : pickups[edit].location}</p><div class=info>${deliver && edit < 0 ? `<label>${demo ? "Use a sample address" : "Delivery address"} · ${shop.pin}<input id="address" maxlength="200" required minlength="8" placeholder="Flat, building and street"></label>` : ""}<label>Time slots (IST)<select id=slots>` +
       opts +
       "</select></label><b>" +
       (edit < 0
         ? n + (n === 1 ? " item" : " items") + " · ₹" + sum + " total"
-        : "Pickup MR–" + pickups[edit].code) +
+        : "Order MR–" + pickups[edit].code) +
       "</b></div><small>" +
-      (demo
-        ? "Demo checkout · No real reservation."
-        : "Payment due at pickup.") +
+      (demo ? "Demo checkout · No real reservation." : "Pay at handover.") +
       '</small><button class=pill onclick="finish(' +
       edit +
       ')">' +
@@ -487,6 +704,15 @@ function pickup(edit = -1) {
   );
 }
 async function finish(edit) {
+  if ($("address")) {
+    address = $("address").value.trim();
+    $("address").setCustomValidity("");
+    if (address.length < 8) {
+      $("address").setCustomValidity("Enter flat, building and street.");
+      $("address").reportValidity();
+      return;
+    }
+  }
   if (!signedIn && edit < 0) return login();
   const time = Number($("slots").value);
   if (time < Date.now() + 1799000) {
@@ -513,22 +739,27 @@ async function finish(edit) {
 function payment(time) {
   if (!signedIn) return login();
   checkoutId = crypto.randomUUID();
+  if (gatewayEnabled)
+    return show(
+      "Payment",
+      `<p>${shop.name} · ${formatTime(time)} · ₹${sum}</p><p>Test mode. No real money moves.</p><button id=confirmPay class=pill onclick="confirmOrder(${time},'razorpay')">Razorpay test · ₹${sum}</button><button class=link onclick="confirmOrder(${time},'store')">Pay at handover</button>`,
+    );
   if (!demo)
     return show(
-      "Review pickup",
-      `<div class=info>MR MART · Vashi<br>${formatTime(time)} IST<br><strong>₹${sum} at the counter</strong></div><button class=pill id=confirmPay onclick="confirmOrder(${time},'store')">Place order · ₹${sum}</button><button class=link onclick="pickup()">Back</button>`,
+      "Review order",
+      `<div class=info>MR MART · ${shop.name}<br>${formatTime(time)} IST<br><strong>₹${sum} at handover</strong></div><button class=pill id=confirmPay onclick="confirmOrder(${time},'store')">Place order · ₹${sum}</button><button class=link onclick="pickup()">Back</button>`,
     );
   if (!signedIn) return login();
   show(
     "Payment",
     `
-  <div class="info"><div class="row between"><b>MR MART · Vashi</b><strong>₹${sum}</strong></div>Pickup · ${formatTime(time)} IST</div>
+  <div class="info"><div class="row between"><b>MR MART · ${shop.name}</b><strong>₹${sum}</strong></div>${deliver ? "Delivery" : "Pickup"} · ${formatTime(time)} IST</div>
   <p class="demo-note">Simulation only. No money moves and no payment details are needed.</p>
   <form id="gateway">
     <fieldset><legend>Choose a payment method</legend>
     <label><input type="radio" name="method" value="upi" checked><span>UPI<small>Demo account · shopper@demo</small></span></label>
     <label><input type="radio" name="method" value="card"><span>Debit or credit card<small>Test card · •••• 4242</small></span></label>
-    <label><input type="radio" name="method" value="store"><span>Pay at pickup<small>At the Vashi counter</small></span></label>
+    <label><input type="radio" name="method" value="store"><span>Pay at handover<small>Cash upon collection or delivery</small></span></label>
     </fieldset>
     <p id="declined" role="alert"></p>
     <button class="pill" id="confirmPay">Simulate payment · ₹${sum}</button>
@@ -548,7 +779,7 @@ function payment(time) {
     error.textContent = "";
     fail.hidden = form.elements.method.value === "store";
     btn.textContent = fail.hidden
-      ? "Confirm demo pickup"
+      ? "Confirm demo order"
       : "Simulate payment · ₹" + sum;
   };
   function processPayment(decline) {
@@ -584,9 +815,13 @@ function payment(time) {
   };
   fail.onclick = () => processPayment(true);
 }
-function receipt(method, code, cancelled = false) {
+function receipt(method, code, cancelled = false, delivery = false) {
   if (!["upi", "card"].includes(method))
-    return cancelled ? "No payment due" : "Pay at pickup";
+    return cancelled
+      ? "No payment due"
+      : delivery
+        ? "Pay on delivery"
+        : "Pay at pickup";
   return (
     (cancelled ? "Demo refund" : "Demo paid") +
     " · " +
@@ -607,6 +842,9 @@ async function confirmOrder(time, method) {
   try {
     const order = await api("orders", {
       request: checkoutId,
+      branch: shop.id,
+      delivery: deliver ? address : "",
+      pin: shop.pin,
       method,
       time,
       amount: sum,
@@ -614,9 +852,15 @@ async function confirmOrder(time, method) {
     });
     cart = {};
     render();
+    if (order.payment === "pending") return payNow(order.code);
+    if (order.method === "razorpay") return orders();
     show(
-      demo ? "Demo pickup confirmed" : "Pickup confirmed",
-      `<p>MR MART · Vashi</p><div class=info><small>Pickup code</small><h2>MR–${order.code}</h2><p>${formatTime(order.time)} IST<br>₹${order.amount}<br>${receipt(order.method, order.code)}</p></div><button class=pill onclick="orders()">My pickups</button><button class=pill onclick="modal.close()">Done</button>`,
+      deliver
+        ? "Delivery confirmed"
+        : demo
+          ? "Demo pickup confirmed"
+          : "Pickup confirmed",
+      `<p>MR MART · ${shop.name}</p><div class=info><small>Order code</small><h2>MR–${order.code}</h2><p>${formatTime(order.time)} IST<br>₹${order.amount}<br>${receipt(order.method, order.code, false, order.delivery)}</p></div><button class=pill onclick="orders()">My orders</button><button class=pill onclick="modal.close()">Done</button>`,
     );
     refresh().catch(() => {});
   } catch (e) {
@@ -627,7 +871,7 @@ async function confirmOrder(time, method) {
     const error = $("declined") || document.createElement("p");
     if (!error.isConnected) btn.before(error);
     error.textContent =
-      e.message + " Check My pickups before starting another order.";
+      e.message + " Check My orders before starting another order.";
   }
 }
 async function orders() {
@@ -638,7 +882,7 @@ async function orders() {
     return problem(e);
   }
   show(
-    "My pickups",
+    "My orders",
     pickups.length
       ? "<small>Most recent 30 orders</small>" +
           pickups
@@ -653,10 +897,14 @@ async function orders() {
                   amount,
                   prices,
                   cancelled,
+                  delivery,
+                  location,
+                  fee,
+                  payment,
                 },
                 i,
               ) =>
-                `<div class=info><b>MR–${code} · ${status}</b><p>${formatTime(time)} IST</p><p>${status === "Collected" && method === "store" ? "Paid in store" : receipt(method, code, cancelled)}</p><details><summary>View items · ₹${amount}</summary>${items.map((qty, j) => (qty ? `<p>${qty} × ${P[j][0]} · ₹${qty * prices[j]}</p>` : "")).join("")}</details><button class=pill onclick="again(${i})">Add to basket again</button>${status === "Scheduled" && time > Date.now() ? `<div class="row between" style="margin-top:16px"><button onclick="pickup(${i})">Reschedule</button><button onclick="cancelPickup(${i})">Cancel pickup</button></div>` : ""}</div>`,
+                `<div class=info><b>MR–${code} · ${status}</b><p>${location} · ${delivery ? "Delivery · ₹" + fee : "Pickup"}</p>${payment === "pending" ? `<button class=pill onclick="payNow('${code}')">Retry payment</button><button onclick="cancelPickup(${i})">Cancel order</button>` : ""}<p>${formatTime(time)} IST</p><p>${method === "razorpay" ? "Test payment · " + payment : ["Collected", "Delivered"].includes(status) && method === "store" ? "Paid at handover" : receipt(method, code, cancelled, delivery)}</p><details><summary>View items · ₹${amount}</summary>${items.map((qty, j) => (qty ? `<p>${qty} × ${P[j][0]} · ₹${qty * prices[j]}</p>` : "")).join("")}</details><button class=pill onclick="again(${i})">Add to basket again</button>${status === "Scheduled" && time > Date.now() ? `<div class="row between" style="margin-top:16px"><button onclick="pickup(${i})">Reschedule</button><button onclick="cancelPickup(${i})">Cancel order</button></div>` : ""}</div>`,
             )
             .join("")
       : "<p>No orders yet.</p>" + shopBtn,
@@ -671,8 +919,8 @@ function again(i) {
 }
 function cancelPickup(i) {
   show(
-    "Cancel pickup?",
-    `<p>Cancel MR–${pickups[i].code} and release the items?</p><button class=pill onclick="cancelNow(${i})">Confirm cancellation</button><button class=link onclick="orders()">Keep pickup</button>`,
+    "Cancel order?",
+    `<p>Cancel MR–${pickups[i].code} and release the items?</p><button class=pill onclick="cancelNow(${i})">Confirm cancellation</button><button class=link onclick="orders()">Keep order</button>`,
   );
 }
 async function cancelNow(i) {
@@ -702,7 +950,7 @@ function detail(i) {
       " · " +
       unit +
       "</small><p>" +
-      notes[i] +
+      (notes[i] || C[c]) +
       '</p><div class="row between"><strong>₹' +
       price +
       (old ? " <s>₹" + old + "</s>" : "") +
@@ -767,11 +1015,11 @@ function help() {
         "Is this the official store?",
         demo
           ? "Independent demo. No real orders are placed."
-          : "This storefront accepts orders for pickup at Vashi.",
+          : "Choose your branch for pickup or delivery.",
       ],
       [
         "How do I collect my groceries?",
-        "In this concept, select a slot and show your confirmation code at the Vashi pickup counter. Review your selected payment method at checkout.",
+        "Select a slot and show your confirmation code at handover. Review your selected payment method at checkout.",
       ],
       [
         "Which times can I select?",
@@ -796,8 +1044,19 @@ function help() {
 function privacy() {
   show(
     "Privacy & storage",
-    `<p>Your basket and favourites stay in this browser. A session cookie links your orders to the server. ${demo ? "Use a sample number. No SMS is sent. Demo orders are accessible only during this session." : "Your number goes to our verification provider for SMS. We use a pseudonymous account identifier for your orders."} Log out on shared devices.</p>`,
+    `<p>Your basket and favourites stay in this browser. Location sorting stays in your browser. Your delivery address is stored with the order for fulfillment. A session cookie links your orders to the server. ${demo ? "Use a sample number. No SMS is sent. Demo orders are accessible only during this session." : "Your number goes to our verification provider for SMS. We use a pseudonymous account identifier for your orders."} Log out on shared devices.</p>`,
   );
 }
 $("account").onclick = () => (signedIn ? signOut() : login(() => m.close()));
-refresh().catch(problem);
+async function initialStore() {
+  let saved;
+  try {
+    saved = JSON.parse(localStorage.mrStore);
+  } catch {}
+  if (Array.isArray(saved) && /^[a-z][a-z0-9-]{1,30}$/.test(saved[0])) {
+    try {
+      return await refresh(saved[0], saved[1] === true);
+    } catch {}
+  }
+  await refresh("vashi", false);
+}

@@ -1,3 +1,9 @@
+import { branches, branchFor, staff } from "./branches.mjs";
+import {
+  createTestOrder,
+  verifyCapturedPayment,
+  verifyWebhook,
+} from "./razorpay.mjs";
 import * as cache from "./cache.mjs";
 import { sendCode, matches } from "./textbelt.mjs";
 import { createServer } from "node:http";
@@ -15,6 +21,24 @@ const env = process.env,
   demo = env.MODE === "demo",
   port = Number(env.PORT || 3000),
   origin = env.PUBLIC_ORIGIN || env.RENDER_EXTERNAL_URL;
+if (!demo && env.RENDER === "true" && (!cache.shared || !postgres))
+  throw Error("Configure hosted PostgreSQL and Redis");
+const gateway = !!env.RAZORPAY_KEY_ID;
+if (
+  gateway &&
+  (!demo ||
+    !env.RAZORPAY_KEY_ID.startsWith("rzp_test_") ||
+    !env.RAZORPAY_KEY_SECRET ||
+    !env.RAZORPAY_WEBHOOK_SECRET)
+)
+  throw Error("Use complete test credentials in demo only");
+const access = new Map(
+  staff.map((x) => [
+    "staff-" + createHash("sha256").update(JSON.stringify(x)).digest("hex"),
+    x,
+  ]),
+);
+access.set("admin", { name: "admin", role: "central" });
 const read = (name) => readFileSync(new URL(name, import.meta.url));
 const provider = demo ? "demo" : (env.SMS_PROVIDER ?? "twilio");
 if (!demo && !["textbelt", "twilio"].includes(provider))
@@ -45,7 +69,8 @@ await atomic(async () => {
   const markers = {
     mode: env.MODE,
     version: "1",
-    catalog: hash(JSON.stringify(seed)),
+    catalog: hash(JSON.stringify(seed.slice(0, 24))),
+    catalog250: hash(JSON.stringify(seed)),
     identity: demo ? "local" : hash(env.PHONE_KEY),
   };
   for (const [k, v] of Object.entries(markers)) {
@@ -63,22 +88,47 @@ await atomic(async () => {
       demo ? 50 : 0,
     );
   }
-  if (!cache.shared) await run("DELETE FROM sessions WHERE owner='admin'");
+  for (const b of branches)
+    await run(
+      "INSERT INTO branch_inventory(branch_id,sku,quantity,price_paise,revision) SELECT ?,id," +
+        (b.id === "vashi" ? "stock" : demo ? "35" : "0") +
+        ",price*100,revision FROM products WHERE 1=1 ON CONFLICT DO NOTHING",
+      b.id,
+    );
+  if (!cache.shared)
+    await run(
+      "DELETE FROM sessions WHERE owner='admin' OR owner LIKE 'staff-%'",
+    );
 });
 await cache.invalidate();
-const products = async () =>
-  (await all("SELECT * FROM products ORDER BY id")).map((p) => ({
-    ...p,
-    category: seed[p.id][4],
-    listPrice: seed[p.id][3],
+const products = async (branch) =>
+  (
+    await all(
+      "SELECT sku AS id,quantity AS stock,price_paise,revision FROM branch_inventory WHERE branch_id=? ORDER BY sku",
+      branch,
+    )
+  ).map(({ id, stock, price_paise, revision }) => ({
+    id,
+    stock,
+    revision,
+    name: seed[id][0],
+    unit: seed[id][1],
+    price: price_paise / 100,
+    category: seed[id][4],
+    listPrice: seed[id][3],
   }));
+const catalogs = async () =>
+  Object.fromEntries(
+    await Promise.all(branches.map(async (b) => [b.id, await products(b.id)])),
+  );
 const token = () => randomBytes(32).toString("hex");
 function check(ok, status = 400, message = "Invalid request") {
   if (!ok) throw Object.assign(Error(message), { http: status });
 }
 async function log(actor, action, detail) {
   await run(
-    "INSERT INTO events(at,actor,action,detail) VALUES(?,?,?,?)",
+    "INSERT INTO events(branch,at,actor,action,detail) VALUES(?,?,?,?,?)",
+    detail.branch || "vashi",
     Date.now(),
     actor,
     action,
@@ -146,7 +196,7 @@ async function twilio(phone, code) {
   }
   return result.status === (code ? "approved" : "pending");
 }
-async function validSlot(t, except = "") {
+async function validSlot(t, branch, except = "") {
   const now = Date.now(),
     hour = new Date(t + 19800000).getUTCHours();
   check(
@@ -163,7 +213,8 @@ async function validSlot(t, except = "") {
   check(
     (
       await one(
-        "SELECT count(*) n FROM orders WHERE slot=? AND status!='Cancelled' AND code!=?",
+        "SELECT count(*) n FROM orders WHERE branch=? AND slot=? AND status!='Cancelled' AND code!=?",
+        branch,
         t,
         except,
       )
@@ -191,9 +242,24 @@ async function details(o, lines) {
   }
   return {
     code: o.code,
+    branch: o.branch,
+    location: branchFor(o.branch)?.name || o.branch,
+    delivery: o.delivery,
+    driver: o.driver,
+    fee: o.fee,
+    payment: o.payment,
     time: o.slot,
-    method: o.method,
-    status: o.status,
+    method: o.payment === "offline" ? o.method : "razorpay",
+    status:
+      o.status === "Cancelled"
+        ? o.status
+        : o.payment === "pending"
+          ? "Awaiting payment"
+          : o.delivery && o.status === "Collected"
+            ? "Delivered"
+            : o.delivery && o.driver && o.status === "Ready"
+              ? "Out for delivery"
+              : o.status,
     cancelled: o.status === "Cancelled",
     amount: o.amount,
     items,
@@ -202,6 +268,23 @@ async function details(o, lines) {
   };
 }
 async function place(owner, b) {
+  const branch = b.branch ?? "vashi",
+    shop = branchFor(branch);
+  check(shop);
+  const delivery = b.delivery ?? "";
+  check(
+    typeof delivery === "string" &&
+      (!delivery ||
+        (delivery.trim().length >= 8 &&
+          delivery.length <= 200 &&
+          b.pin === shop.pin)),
+    400,
+    "Enter a full address in the branch PIN code.",
+  );
+  const fee = delivery ? shop.fee : 0,
+    online = b.method === "razorpay";
+  check(!online || gateway);
+
   check(typeof b.request === "string" && /^[a-z0-9-]{16,64}$/i.test(b.request));
   if (postgres)
     await one(
@@ -216,7 +299,9 @@ async function place(owner, b) {
   if (prior) {
     const prev = await details(prior);
     check(
-      b.time === prev.time &&
+      branch === prev.branch &&
+        delivery === prev.delivery &&
+        b.time === prev.time &&
         b.method === prev.method &&
         b.amount === prev.amount &&
         JSON.stringify(b.items) === JSON.stringify(prev.items),
@@ -225,44 +310,52 @@ async function place(owner, b) {
     );
     return prev;
   }
-  check((demo ? ["upi", "card", "store"] : ["store"]).includes(b.method));
+  check(
+    online || (demo ? ["upi", "card", "store"] : ["store"]).includes(b.method),
+  );
   check(
     Array.isArray(b.items) &&
       b.items.length === seed.length &&
       b.items.every((v) => Number.isInteger(v) && v >= 0 && v <= 99) &&
       b.items.some(Boolean),
   );
-  await validSlot(b.time);
+  await validSlot(b.time, branch);
   if (postgres) {
     const chosen = seed.map((_, i) => i).filter((i) => b.items[i]);
     await all(
-      "SELECT id FROM products WHERE id IN (" +
+      "SELECT sku FROM branch_inventory WHERE branch_id=? AND sku IN (" +
         chosen.map(() => "?").join(",") +
-        ") ORDER BY id FOR UPDATE",
+        ") ORDER BY sku FOR UPDATE",
+      branch,
       ...chosen,
     );
   }
-  const list = await products(),
-    amount = list.reduce((sum, p) => sum + p.price * b.items[p.id], 0);
+  const list = await products(branch),
+    amount = fee + list.reduce((sum, p) => sum + p.price * b.items[p.id], 0);
   check(b.amount === amount, 409, "Prices changed. Refresh your basket.");
   const code = randomBytes(6).toString("hex").toUpperCase();
   await run(
-    "INSERT INTO orders VALUES(?,?,?,?,?,?,?,'Scheduled')",
+    "INSERT INTO orders(branch,delivery,fee,payment,code,owner,request,slot,created,amount,method,status) VALUES(?,?,?,?,?,?,?,?,?,?,?,'Scheduled')",
+    branch,
+    delivery,
+    fee,
+    online ? "pending" : "offline",
     code,
     owner,
     b.request,
     b.time,
     Date.now(),
     amount,
-    b.method,
+    online ? "upi" : b.method,
   );
   for (const p of list) {
     const q = b.items[p.id];
     if (!q) continue;
     check(
       await run(
-        "UPDATE products SET stock=stock-?, revision=revision+1 WHERE id=? AND stock>=?",
+        "UPDATE branch_inventory SET quantity=quantity-?, revision=revision+1 WHERE branch_id=? AND sku=? AND quantity>=?",
         q,
+        branch,
         p.id,
         q,
       ),
@@ -272,20 +365,39 @@ async function place(owner, b) {
     await run("INSERT INTO lines VALUES(?,?,?,?)", code, p.id, q, p.price);
   }
   await log("customer", "placed", {
+    branch,
     code,
     amount,
     movement: b.items.flatMap((q, id) => (q ? [{ id, delta: -q }] : [])),
   });
   return await details(await one("SELECT * FROM orders WHERE code=?", code));
 }
-async function transition(owner, b, admin) {
+async function transition(owner, b, admin, agent, branch) {
   check(typeof b.code === "string");
   const o = await one(
     "SELECT * FROM orders WHERE code=?" + (postgres ? " FOR UPDATE" : ""),
     b.code,
   );
   check(o && (admin || o.owner === owner), 404, "Order unavailable.");
+  if (admin) {
+    check(o.branch === branch, 403);
+    check(
+      agent.role !== "picker" || ["Packing", "Ready"].includes(b.status),
+      403,
+    );
+    check(
+      agent.role !== "driver" ||
+        (o.driver === agent.name && b.status === "Delivered"),
+      403,
+    );
+  }
+  check(
+    o.payment !== "pending" || b.status === "Cancelled",
+    409,
+    "Payment pending",
+  );
   const next = { Scheduled: "Packing", Packing: "Ready", Ready: "Collected" };
+  if (o.delivery) next.Ready = o.driver ? "Delivered" : "Dispatch";
   if (!admin)
     check(
       o.status === "Scheduled" && o.slot > Date.now(),
@@ -295,7 +407,7 @@ async function transition(owner, b, admin) {
   const movement = [];
   if (b.status === "Reschedule") {
     check(!admin);
-    await validSlot(b.time, o.code);
+    await validSlot(b.time, o.branch, o.code);
     await run("UPDATE orders SET slot=? WHERE code=?", b.time, o.code);
   } else {
     check(
@@ -312,14 +424,44 @@ async function transition(owner, b, admin) {
       )) {
         movement.push({ id: l.product, delta: l.qty });
         await run(
-          "UPDATE products SET stock=stock+?,revision=revision+1 WHERE id=?",
+          "UPDATE branch_inventory SET quantity=quantity+?,revision=revision+1 WHERE branch_id=? AND sku=?",
           l.qty,
+          o.branch,
           l.product,
         );
       }
-    await run("UPDATE orders SET status=? WHERE code=?", b.status, o.code);
+    if (b.status === "Dispatch") {
+      check(
+        typeof b.driver === "string" &&
+          /^[a-zA-Z0-9_-]{2,32}$/.test(b.driver) &&
+          (demo ||
+            staff.some(
+              (x) =>
+                x.branch === branch &&
+                x.role === "driver" &&
+                x.name === b.driver,
+            )),
+        400,
+        "Select an assigned driver",
+      );
+      await run("UPDATE orders SET driver=? WHERE code=?", b.driver, o.code);
+    } else {
+      if (b.status === "Cancelled" && o.payment !== "offline")
+        await run(
+          "UPDATE orders SET payment=? WHERE code=?",
+          o.payment === "paid" ? "review" : "expired",
+          o.code,
+        );
+      await run(
+        "UPDATE orders SET status=? WHERE code=?",
+        b.status === "Delivered" ? "Collected" : b.status,
+        o.code,
+      );
+    }
   }
-  await log(admin ? "admin" : "customer", b.status, {
+  await log(admin ? agent.name : "customer", b.status, {
+    branch: o.branch,
+    driver: b.driver && b.status === "Dispatch" ? b.driver : undefined,
     code: o.code,
     from: o.status,
     movement,
@@ -332,6 +474,128 @@ async function mutate(fn) {
   await cache.invalidate();
   return value;
 }
+const hold = 15 * 60 * 1000;
+async function prepare(code, owner) {
+  const order = await one(
+    "SELECT * FROM orders WHERE code=? AND owner=?",
+    code,
+    owner,
+  );
+  check(
+    gateway &&
+      order?.payment === "pending" &&
+      Date.now() < order.created + hold,
+    409,
+    "Reservation has ended",
+  );
+  let id = order.gateway;
+  if (!id) {
+    const created = await createTestOrder(order.amount * 100, order.code);
+    await run(
+      "UPDATE orders SET gateway=? WHERE code=? AND gateway IS NULL AND payment='pending'",
+      created.orderId,
+      code,
+    );
+    id = (
+      await one(
+        "SELECT gateway FROM orders WHERE code=? AND payment='pending'",
+        code,
+      )
+    )?.gateway;
+  }
+  check(id, 409);
+  return {
+    order_id: id,
+    amount: order.amount * 100,
+    currency: "INR",
+    key: env.RAZORPAY_KEY_ID,
+  };
+}
+async function recordCapture(id, paymentId, amount) {
+  return mutate(async () => {
+    const o = await one(
+      "SELECT * FROM orders WHERE gateway=?" + (postgres ? " FOR UPDATE" : ""),
+      id,
+    );
+    check(o && o.amount * 100 === amount, 409);
+    if (o.capture) {
+      check(o.capture === paymentId, 409);
+      return details(o);
+    }
+    if (o.payment === "pending" && o.created + hold <= Date.now()) {
+      await transition(
+        null,
+        { code: o.code, status: "Cancelled" },
+        true,
+        { name: "expiry", role: "central" },
+        o.branch,
+      );
+      o.status = "Cancelled";
+    }
+    const payment = o.status === "Cancelled" ? "review" : "paid";
+    await run(
+      "UPDATE orders SET capture=?, payment=? WHERE code=?",
+      paymentId,
+      payment,
+      o.code,
+    );
+    await log("gateway", payment, { branch: o.branch, code: o.code });
+    return details({ ...o, payment });
+  });
+}
+async function webhook(req) {
+  let size = 0,
+    chunks = [];
+  for await (const chunk of req) {
+    size += chunk.length;
+    check(size <= 65536, 413);
+    chunks.push(chunk);
+  }
+  const raw = Buffer.concat(chunks);
+  check(
+    gateway && verifyWebhook(raw, req.headers["x-razorpay-signature"]),
+    403,
+  );
+  const event = JSON.parse(raw.toString());
+  if (event.event === "payment.captured") {
+    const p = event.payload?.payment?.entity;
+    check(
+      p?.status === "captured" &&
+        p.currency === "INR" &&
+        /^pay_[a-zA-Z0-9]+$/.test(p.id) &&
+        /^order_[a-zA-Z0-9]+$/.test(p.order_id),
+    );
+    await recordCapture(p.order_id, p.id, p.amount);
+  }
+  return { ok: true };
+}
+async function expire() {
+  for (const item of await all(
+    "SELECT code FROM orders WHERE payment='pending' AND created<? LIMIT 100",
+    Date.now() - hold,
+  )) {
+    await mutate(async () => {
+      const o = await one(
+        "SELECT * FROM orders WHERE code=?" + (postgres ? " FOR UPDATE" : ""),
+        item.code,
+      );
+      if (o.payment === "pending")
+        await transition(
+          null,
+          { code: o.code, status: "Cancelled" },
+          true,
+          { name: "expiry", role: "central" },
+          o.branch,
+        );
+    });
+  }
+}
+const sweeper = setInterval(
+  () => expire().catch(() => console.error("Reservation expiry failed")),
+  30000,
+);
+sweeper.unref();
+
 async function api(req, res, path) {
   const ip =
     env.TRUST_PROXY === "1"
@@ -339,6 +603,7 @@ async function api(req, res, path) {
         req.socket.remoteAddress
       : req.socket.remoteAddress;
   const post = req.method === "POST";
+  if (post && path === "/api/payments/webhook") return webhook(req);
   const admin = path.startsWith("/api/admin/");
   const cookie = admin ? "mart_admin" : "mart_user";
   const sid = hash(
@@ -360,10 +625,13 @@ async function api(req, res, path) {
               Date.now(),
             )
           )?.owner;
-  const logged = admin ? owner === "admin" : !!owner && owner !== "admin";
+  const agent = access.get(owner);
+  const logged = admin
+    ? !!agent
+    : !!owner && !owner.startsWith("staff-") && owner !== "admin";
   async function session(id) {
     const raw = token(),
-      ttl = id === "admin" ? 3600 : 86400;
+      ttl = admin ? 3600 : 86400;
     if (cache.shared) await cache.rotate(sid, hash(raw), id, ttl);
     else {
       await run("DELETE FROM sessions WHERE token=?", sid);
@@ -395,23 +663,35 @@ async function api(req, res, path) {
       "Origin or media type rejected.",
     );
     await limit("write" + ip, 160);
-    let data = "",
+    let chunks = [],
       size = 0;
     for await (const chunk of req) {
       size += chunk.length;
       check(size <= 8192, 413);
-      data += chunk;
+      chunks.push(chunk);
     }
     try {
-      b = JSON.parse(data);
+      b = JSON.parse(Buffer.concat(chunks).toString());
     } catch {
       check(false);
     }
     check(b && typeof b === "object" && !Array.isArray(b));
   }
+  const branch =
+    (post ? b.branch : new URL(req.url, origin).searchParams.get("branch")) ??
+    ((admin && agent?.branch) || "vashi");
+  check(branchFor(branch));
+  if (admin && agent?.branch) check(agent.branch === branch, 403);
   const key = req.method + " " + path;
   if (key === "GET /api/store")
-    return { demo, logged, products: await cache.catalog(products) };
+    return {
+      demo,
+      logged,
+      branches,
+      branch,
+      gateway,
+      products: (await cache.catalog(catalogs))[branch],
+    };
   if (key === "POST /api/otp") {
     await limit("sms" + ip, demo ? 60 : 5, 600000);
     check(typeof b.phone === "string" && /^[6-9]\d{9}$/.test(b.phone));
@@ -482,16 +762,15 @@ async function api(req, res, path) {
   }
   if (key === "POST /api/admin/login") {
     await limit("admin" + ip, 6, 900000);
-    check(
-      typeof b.key === "string" &&
-        timingSafeEqual(
-          Buffer.from(hash(env.ADMIN_KEY)),
-          Buffer.from(hash(b.key)),
-        ),
-      401,
-      "Invalid staff key.",
+    check(typeof b.key === "string", 401);
+    const who = [...access].find(([id, a]) =>
+      timingSafeEqual(
+        Buffer.from(hash(id === "admin" ? env.ADMIN_KEY : a.key)),
+        Buffer.from(hash(b.key)),
+      ),
     );
-    return session("admin");
+    check(who, 401, "Invalid staff key.");
+    return session(who[0]);
   }
   if (post && (path === "/api/logout" || path === "/api/admin/logout"))
     return session(null);
@@ -504,23 +783,64 @@ async function api(req, res, path) {
       ),
     );
   if (key === "POST /api/orders") return mutate(() => place(owner, b));
+  if (key === "POST /api/payments/start") {
+    check(typeof b.code === "string");
+    return prepare(b.code, owner);
+  }
+  if (key === "POST /api/payments/verify") {
+    check(
+      gateway &&
+        typeof b.razorpay_order_id === "string" &&
+        typeof b.razorpay_payment_id === "string",
+    );
+    const o = await one(
+      "SELECT * FROM orders WHERE gateway=? AND owner=?",
+      b.razorpay_order_id,
+      owner,
+    );
+    check(
+      o &&
+        (await verifyCapturedPayment({
+          orderId: o.gateway,
+          paymentId: b.razorpay_payment_id,
+          signature: b.razorpay_signature,
+          amountPaise: o.amount * 100,
+        })),
+      409,
+      "Payment has not been verified.",
+    );
+    return recordCapture(o.gateway, b.razorpay_payment_id, o.amount * 100);
+  }
   if (key === "POST /api/orders/change" || key === "POST /api/admin/change")
-    return mutate(() => transition(owner, b, admin));
+    return mutate(() => transition(owner, b, admin, agent, branch));
   if (key === "GET /api/admin/dashboard")
     return {
       demo,
       cache: cache.shared ? "Redis" : "Local",
       database: postgres ? "PostgreSQL" : "SQLite",
-      products: await products(),
+      branch,
+      role: agent.role,
+      branches: branches.filter((x) => !agent.branch || agent.branch === x.id),
+      products: await products(branch),
       orders: await detailedOrders(
         await all(
-          "SELECT * FROM orders ORDER BY (status IN ('Collected','Cancelled')), CASE WHEN status IN ('Collected','Cancelled') THEN -created ELSE slot END ASC LIMIT 200",
+          "SELECT * FROM orders WHERE branch=? " +
+            (agent.role === "driver" ? "AND driver=? " : "") +
+            "ORDER BY (status IN ('Collected','Cancelled')), CASE WHEN status IN ('Collected','Cancelled') THEN -created ELSE slot END ASC LIMIT 200",
+          branch,
+          ...(agent.role === "driver" ? [agent.name] : []),
         ),
       ),
-      events: await all("SELECT * FROM events ORDER BY id DESC LIMIT 100"),
+      events: ["central", "manager"].includes(agent.role)
+        ? await all(
+            "SELECT * FROM events WHERE branch=? ORDER BY id DESC LIMIT 100",
+            branch,
+          )
+        : [],
     };
   if (key === "POST /api/admin/stock")
     return mutate(async () => {
+      check(["central", "manager"].includes(agent.role), 403);
       check(
         [b.stock, b.id, b.revision, b.price].every(Number.isSafeInteger) &&
           b.stock >= 0 &&
@@ -529,22 +849,25 @@ async function api(req, res, path) {
           b.price <= 100000,
       );
       const old = await one(
-        "SELECT stock,price FROM products WHERE id=?",
+        "SELECT quantity AS stock,price_paise/100 AS price FROM branch_inventory WHERE branch_id=? AND sku=?",
+        branch,
         b.id,
       );
       check(old, 404, "Unknown product");
       check(
         await run(
-          "UPDATE products SET price=?,stock=?,revision=revision+1 WHERE id=? AND revision=?",
-          b.price,
+          "UPDATE branch_inventory SET price_paise=?,quantity=?,revision=revision+1 WHERE branch_id=? AND sku=? AND revision=?",
+          b.price * 100,
           b.stock,
+          branch,
           b.id,
           b.revision,
         ),
         409,
         "Stock changed. Refresh before editing.",
       );
-      await log("admin", "stock", {
+      await log(agent.name, "stock", {
+        branch,
         id: b.id,
         stock: b.stock,
         price: b.price,
@@ -563,11 +886,21 @@ const mime = {
   webp: "image/webp",
   woff2: "font/woff2",
   txt: "text/plain",
+  svg: "image/svg+xml",
+  png: "image/png",
+  webmanifest: "application/manifest+json",
 };
 const files = new Map(
   [
     "index.html",
     "app.js",
+    "pack.js",
+    "store.js",
+    "store.css",
+    "mark.svg",
+    "app.webmanifest",
+    "sw.js",
+    "offline.html",
     "styles.css",
     "mart.webp",
     "more.webp",
@@ -578,6 +911,36 @@ const files = new Map(
     "admin.css",
   ].map((name) => ["/" + name, read("public/" + name)]),
 );
+for (const size of [192, 512])
+  files.set(
+    "/icon" + size + ".png",
+    Buffer.from(read("public/icon" + size + ".txt").toString(), "base64"),
+  );
+import categories from "./categories.json" with { type: "json" };
+const routes = new Map([
+  ["/shop", "All groceries"],
+  ["/offers", "Offers"],
+  ["/saved", "Saved items"],
+  ["/recipes", "Shop a recipe"],
+  ["/categories", "Departments"],
+]);
+categories.forEach((name, id) => routes.set("/category/" + id, name));
+seed.forEach(([name], id) => routes.set("/product/" + id, name));
+const layout = files.get("/index.html").toString();
+for (const [route, title] of routes) {
+  let html = layout
+    .replace("<body>", '<body data-page="' + route.split("/")[1] + '">')
+    .replace(/<title>.*?<\/title>/, "<title>" + title + " · MR MART</title>")
+    .replace(
+      /<section class="hero">[\s\S]*?<\/section>/,
+      '<section class="pageHead"><a href="/">MR MART</a> / <a href="/shop">Shop</a><h1>' +
+        title +
+        '</h1><div id="feature"></div></section>',
+    );
+  if (route !== "/recipes")
+    html = html.replace(/<section id="bundles">[\s\S]*?<\/section>/, "");
+  files.set(route, Buffer.from(html));
+}
 const server = createServer(async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   res.setHeader("X-Content-Type-Options", "nosniff");
@@ -585,7 +948,11 @@ const server = createServer(async (req, res) => {
   res.setHeader("Referrer-Policy", "no-referrer");
   res.setHeader(
     "Content-Security-Policy",
-    "default-src 'self'; script-src 'self'; script-src-attr 'unsafe-inline'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'",
+    "default-src 'self'; script-src 'self'" +
+      (gateway
+        ? " https://checkout.razorpay.com; frame-src https://*.razorpay.com; connect-src 'self' https://*.razorpay.com; img-src 'self' data: https://*.razorpay.com"
+        : "; img-src 'self'") +
+      "; script-src-attr 'unsafe-inline'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'",
   );
   res.setHeader("Content-Type", "application/json");
   try {
@@ -600,7 +967,10 @@ const server = createServer(async (req, res) => {
     if (path === "/") path = "/index.html";
     if (path === "/admin") path = "/admin.html";
     check(req.method === "GET" && files.has(path), 404);
-    res.setHeader("Content-Type", mime[path.split(".").pop()]);
+    res.setHeader(
+      "Content-Type",
+      routes.has(path) ? mime.html : mime[path.split(".").pop()],
+    );
     res.end(files.get(path));
   } catch (e) {
     res.statusCode = e.http || (cache.ready() ? 500 : 503);

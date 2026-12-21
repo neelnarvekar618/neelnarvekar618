@@ -32,7 +32,7 @@ with sync_playwright() as p:
         assert a.locator('article.product').count()==0
         a.select_option('#stockFilter','all')
         a.select_option('#category','1')
-        assert a.locator('article.product').count()==6
+        assert a.locator('article.product').count()==20
         a.select_option('#category','')
         if os.getenv('CAPTURE'):a.screenshot(path='/tmp/mart'+str(w)+'.png')
         a.click('text=Activity')

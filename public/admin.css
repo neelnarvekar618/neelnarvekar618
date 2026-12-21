@@ -231,3 +231,12 @@ p {
     font-size: 13px;
   }
 }
+#branch {
+  padding: 9px;
+  border: 1px solid #a7cbb8;
+  border-radius: 8px;
+  margin: 6px 10px 6px 0;
+}
+article p {
+  overflow-wrap: anywhere;
+}

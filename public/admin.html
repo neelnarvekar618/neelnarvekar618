@@ -25,14 +25,14 @@
       </form>
       <div role="status" id="notice"></div>
       <section id="dash" hidden>
-        <small id="mode"></small>
+        <label>Branch <select id="branch"></select></label> <small id="mode"></small>
         <div class="row">
           <h1>Store operations</h1>
           <button id="refresh">Refresh ↻</button>
         </div>
         <div id="stats"></div>
         <nav>
-          <button data-view="queue">Pickups</button
+          <button data-view="queue">Orders</button
           ><button data-view="inventory">Inventory</button
           ><button data-view="activity">Activity</button>
         </nav>
@@ -55,7 +55,7 @@
             <option value="1">Fruits</option>
             <option value="2">Dairy &amp; eggs</option>
             <option value="3">Bakery</option>
-            <option value="4">Staples</option>
+            <option value="4">Staples</option><option value="5">Spices</option><option value="6">Oil &amp; ghee</option><option value="7">Snacks</option><option value="8">Drinks</option><option value="9">Breakfast</option><option value="10">Tea &amp; coffee</option><option value="11">Biscuits</option><option value="12">Ready meals</option><option value="13">Essentials</option><option value="14">Nuts &amp; seeds</option>
           </select>
           <button id="export">Export CSV</button>
           <p id="summary"></p>
@@ -63,6 +63,6 @@
         <div id="panel"></div>
       </section>
     </main>
-    <script src="admin.js"></script>
+    <script src="pack.js"></script><script src="admin.js"></script>
   </body>
 </html>

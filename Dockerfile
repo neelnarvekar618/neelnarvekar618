@@ -2,7 +2,7 @@ FROM node:24-bookworm-slim
 WORKDIR /srv/mart
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts
-COPY catalog.json schema.sql *.mjs ./
+COPY categories.json catalog.json schema.sql *.mjs ./
 COPY public/ public/
 RUN mkdir -p /var/data && chown node:node /var/data
 USER node

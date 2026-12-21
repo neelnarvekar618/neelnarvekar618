@@ -19,6 +19,8 @@ async function request(path, body) {
 }
 function reset() {
   data = null;
+  view = "queue";
+  $("branch").replaceChildren();
   $("dash").hidden = $("out").hidden = true;
   $("login").hidden = false;
   $("panel").replaceChildren();
@@ -27,14 +29,35 @@ function reset() {
 function error(e) {
   $("notice").textContent = e.message;
 }
-async function load() {
-  data = await request("dashboard");
+let revision = 0;
+$("branch").onchange = () => load($("branch").value).catch(error);
+async function load(branch = data?.branch) {
+  const seq = ++revision;
+  const result = await request(
+    "dashboard" + (branch ? "?branch=" + encodeURIComponent(branch) : ""),
+  );
+  if (seq !== revision) return;
+  data = result;
+  $("branch").replaceChildren(
+    ...data.branches.map(
+      (x) => new Option(x.name, x.id, false, x.id === data.branch),
+    ),
+  );
+  document.querySelector("header span").textContent =
+    "/ " + $("branch").selectedOptions[0].textContent;
+  const limited = ["picker", "driver"].includes(data.role);
+  document
+    .querySelectorAll("nav button")
+    .forEach((b) => (b.hidden = limited && b.dataset.view !== "queue"));
+  if (limited) view = "queue";
+
   $("login").hidden = true;
   $("dash").hidden = $("out").hidden = false;
   $("mode").textContent = data.demo
     ? "DEMO · SIMULATED PAYMENTS"
-    : "VASHI · PAY AT PICKUP";
-  $("mode").textContent += " · " + data.database + " · " + data.cache;
+    : "PAY ON HANDOVER";
+  $("mode").textContent +=
+    " · " + data.role + " · " + data.database + " · " + data.cache;
   draw();
 }
 function draw() {
@@ -66,7 +89,7 @@ function draw() {
       " retail value";
     rows = list.map(
       (p) =>
-        `<article class="product"><div class="thumb" aria-hidden="true" style="background-image:url(${p.id < 8 ? "mart" : "more"}.webp);background-position:${((p.id % 4) * 100) / 3}% ${((p.id < 8 ? Math.floor(p.id / 4) + 2 : Math.floor((p.id - 8) / 4)) * 100) / 3}%"></div><div><small>SKU ${sku(p.id)}</small><p><b>${p.name}</b> · ${p.unit}</p><span class="badge ${p.stock === 0 ? "out" : p.stock <= 5 ? "low" : ""}">${p.stock === 0 ? "Sold out" : p.stock <= 5 ? "Low stock" : "In stock"}</span></div><label>Price ₹<input aria-label="Price for ${p.name}" type=number min=1 max=100000 value="${p.price}"></label><label>Available<input aria-label="Stock for ${p.name}" type=number min=0 max=100000 value="${p.stock}"></label><button data-item="${p.id}">Save</button><button class="receive" data-receive="${p.id}">+ Receive</button></article>`,
+        `<article class="product">${p.id >= 24 ? pack(p.name, p.category, p.id, "thumb") : `<div class="thumb" aria-hidden="true" style="background-image:url(${p.id < 8 ? "mart" : "more"}.webp);background-position:${((p.id % 4) * 100) / 3}% ${((p.id < 8 ? Math.floor(p.id / 4) + 2 : Math.floor((p.id - 8) / 4)) * 100) / 3}%"></div>`}<div><small>SKU ${sku(p.id)}</small><p><b>${p.name}</b> · ${p.unit}</p><span class="badge ${p.stock === 0 ? "out" : p.stock <= 5 ? "low" : ""}">${p.stock === 0 ? "Sold out" : p.stock <= 5 ? "Low stock" : "In stock"}</span></div><label>Price ₹<input aria-label="Price for ${p.name}" type=number min=1 max=100000 value="${p.price}"></label><label>Available<input aria-label="Stock for ${p.name}" type=number min=0 max=100000 value="${p.stock}"></label><button data-item="${p.id}">Save</button><button class="receive" data-receive="${p.id}">+ Receive</button></article>`,
     );
   }
   if (view === "activity") {
@@ -87,15 +110,22 @@ function draw() {
   }
   if (view === "queue")
     rows = orders.map((o) => {
-      const next = {
+      let next = {
         Scheduled: "Packing",
         Packing: "Ready",
-        Ready: "Collected",
+        Ready: o.delivery ? "Dispatch" : "Collected",
+        "Out for delivery": "Delivered",
       }[o.status];
+      if (
+        (data.role === "driver" && next !== "Delivered") ||
+        (data.role === "picker" && !["Packing", "Ready"].includes(next))
+      )
+        next = null;
+      const canCancel = ["central", "manager"].includes(data.role);
       const items = o.items
         .map((q, i) => (q ? q + " × " + products[i].name : ""))
         .filter(Boolean);
-      return `<article><div><small>${stamp(o.time)} IST</small><p><b>MR–${o.code} · ${o.status}</b></p><p>${items.join(", ")}</p><b>₹${o.amount} · ${o.method === "store" ? "Counter payment" : "Demo " + o.method.toUpperCase()}</b></div>${next ? `<button class=cancel data-code="${o.code}" data-status="Cancelled">Cancel</button><button data-code="${o.code}" data-status="${next}">${next === "Collected" ? "Confirm collection" : "Mark " + next}</button>` : ""}</article>`;
+      return `<article><div><small>${stamp(o.time)} IST · ${o.delivery ? "Delivery" : "Pickup"}</small><p><b>MR–${o.code} · ${o.status}</b></p><p>${items.join(", ")}</p>${o.delivery ? `<p>${escapeText(o.delivery)} · ${data.branches.find((x) => x.id === o.branch).pin}</p><small>Fee ₹${o.fee} · Driver ${escapeText(o.driver || "unassigned")}</small><br>` : ""}<b>₹${o.amount} · ${o.method === "razorpay" ? "Test · " + o.payment : o.method === "store" ? "Pay at handover" : "Demo " + o.method.toUpperCase()}</b></div>${canCancel && (next || o.payment === "pending") ? `<button class=cancel data-code="${o.code}" data-status="Cancelled">Cancel</button>` : ""}${next ? `<button data-code="${o.code}" data-status="${next}">${next === "Collected" ? "Confirm collection" : "Mark " + next}</button>` : ""}</article>`;
     });
   const query = $("search").value.toLowerCase();
   $("panel").innerHTML =
@@ -157,6 +187,7 @@ $("panel").onclick = async (e) => {
     if (item !== undefined) {
       const [price, stock] = b.parentElement.querySelectorAll("input");
       await request("stock", {
+        branch: data.branch,
         id: +item,
         price: price.valueAsNumber,
         stock: stock.valueAsNumber,
@@ -165,12 +196,18 @@ $("panel").onclick = async (e) => {
     } else {
       if (
         status === "Cancelled" &&
-        !confirm("Cancel this pickup and restore stock?")
+        !confirm("Cancel this order and restore stock?")
       )
         return;
-      if (status === "Collected" && !confirm("Confirm payment and handover?"))
+      if (
+        ["Collected", "Delivered"].includes(status) &&
+        !confirm("Confirm payment and handover?")
+      )
         return;
-      await request("change", { code, status });
+      const driver =
+        status === "Dispatch" ? prompt("Driver username") : undefined;
+      if (driver === null) return;
+      await request("change", { branch: data.branch, code, status, driver });
     }
     await load();
     $("notice").textContent = "Saved.";
