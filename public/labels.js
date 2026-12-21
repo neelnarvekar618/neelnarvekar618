@@ -1,0 +1,205 @@
+// Each tile holds one package front and its price strip. All SKUs share one texture.
+export const W = 192,
+  H = 256,
+  front = 210,
+  cols = 25;
+const palette = [
+  "#c92330",
+  "#ffbb12",
+  "#17674c",
+  "#e86b13",
+  "#176bb0",
+  "#6e3b28",
+  "#872857",
+  "#60a528",
+  "#123e69",
+  "#ed3549",
+];
+const brands = [
+  "Harvest",
+  "Orchard",
+  "Meadow",
+  "Bakehouse",
+  "GOLDEN",
+  "Tadka",
+  "GOLDEN",
+  "Crinkle",
+  "Sip!",
+  "Daybreak",
+  "Brew",
+  "Bisco",
+  "Pronto",
+  "Kitchen",
+  "Grove",
+];
+export const names = [
+  "Vegetables",
+  "Fruits",
+  "Dairy & eggs",
+  "Bakery",
+  "Staples",
+  "Spices",
+  "Oil & ghee",
+  "Snacks",
+  "Drinks",
+  "Breakfast",
+  "Tea & coffee",
+  "Biscuits",
+  "Ready meals",
+  "Essentials",
+  "Nuts & seeds",
+];
+export function surface(w, h) {
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  return c.getContext("2d", { willReadFrequently: true });
+}
+export function labels(products) {
+  const scale = 0.625,
+    ctx = surface(
+      W * cols * scale,
+      H * Math.ceil(products.length / cols) * scale,
+    );
+  ctx.scale(scale, scale);
+  const styles = [];
+  for (const p of products) {
+    const i = p.id,
+      c = p.category;
+    const bottle =
+      c === 8 ||
+      (c === 6 && !/Ghee/.test(p.name)) ||
+      /Sauce|Ketchup/.test(p.name);
+    const jar =
+      c === 5 ||
+      /Honey|Spread|Jam|Pickle|Peanut Butter|Coffee|Ghee/.test(p.name);
+    const bag = [0, 1, 4, 7, 14].includes(c);
+    const tone = palette[(i * 3 + c * 7) % palette.length];
+    const color = c === 2 && i % 3 ? "#65b7de" : tone;
+    const light =
+      (c === 2 && i % 3 !== 0) || i % 6 === 0 || (c === 4 && i % 2 === 0);
+    const base = light ? "#fff9e8" : color;
+    const ink = light ? "#164731" : color === "#ffbb12" ? "#582014" : "#fffbe9";
+    const x = (i % cols) * W,
+      y = Math.floor(i / cols) * H;
+    styles[i] = { x, y, base, color, bottle, jar, bag };
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.fillStyle = base;
+    ctx.fillRect(0, 0, W, H);
+    function ellipse(x, y, w, h, fill, r = 0) {
+      ctx.fillStyle = fill;
+      ctx.beginPath();
+      ctx.ellipse(x, y, w, h, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    function text(t, y, font, fill, max = 171) {
+      ctx.textAlign = "center";
+      ctx.fillStyle = fill;
+      ctx.font = font;
+      ctx.fillText(t, W / 2, y, max);
+    }
+    ctx.fillStyle = light ? color : "#0002";
+    ctx.fillRect(0, 0, W, 13);
+    ctx.fillStyle = light ? color : "#0002";
+    ctx.fillRect(0, 185, W, 25);
+    ellipse(96, 52, 82, 33, i % 2 ? "#fff8df" : "#ffdf72", -0.06);
+    ctx.save();
+    ctx.translate(0, 5);
+    ctx.rotate(-0.055);
+    text(
+      brands[c],
+      63,
+      "italic 900 34px Georgia",
+      c === 7 ? "#c01d23" : light ? "#134f33" : "#662719",
+      146,
+    );
+    ctx.restore();
+    const words = p.name.split(" ");
+    const lines =
+      p.name.length > 11
+        ? [words.slice(0, -1).join(" "), words.at(-1)]
+        : [p.name];
+    lines.forEach((t, j) =>
+      text(t, lines.length === 2 ? 104 + 22 * j : 114, "900 25px Arial", ink),
+    );
+    ellipse(96, 163, 56, 20, "#36150030");
+    ellipse(96, 157, 54, 22, "#fff3c9");
+    if ([7, 11, 9, 14, 3, 4, 5, 12].includes(c)) {
+      for (let k = 0; k < 6; k++) {
+        const u = 69 + (k % 3) * 25,
+          v = 149 + Math.floor(k / 3) * 11;
+        ellipse(u, v, 17, 11, "#ae511e", k * 0.8);
+        ellipse(u, v - 2, 16, 10, c === 11 ? "#d99547" : "#ffca50", k * 0.8);
+        if (c === 11)
+          for (let l = -1; l <= 1; l++)
+            ellipse(u + l * 6, v + l * 3, 2, 2, "#482310");
+      }
+    } else {
+      for (let k = 0; k < 3; k++) {
+        const u = 72 + k * 24,
+          v = 156 - (k % 2) * 6;
+        ellipse(
+          u,
+          v,
+          17,
+          18,
+          c === 2
+            ? "#fff"
+            : c === 0
+              ? "#95b539"
+              : i % 2
+                ? "#e54b1b"
+                : "#ffab0a",
+        );
+        ellipse(u - 6, v - 6, 3, 5, "#fff8", 0.42);
+        ellipse(u + 7, v - 17, 11, 4, "#157332", -0.55);
+      }
+    }
+    text(p.unit, 202, "bold 15px Arial", "#fff");
+    const grad = ctx.createLinearGradient(0, 0, W, 0);
+    for (const [s, v] of [
+      [0, "#0004"],
+      [0.08, "#ffffff40"],
+      [0.26, "#fff0"],
+      [0.8, "#0000"],
+      [1, "#0003"],
+    ])
+      grad.addColorStop(s, v);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, front);
+    ctx.fillStyle = "#fff9da";
+    ctx.fillRect(0, front, W, H - front);
+    ctx.fillStyle = p.stock ? "#ffdc39" : "#e64134";
+    ctx.fillRect(1, front, 75, 46);
+    ctx.fillStyle = "#101716";
+    ctx.textAlign = "center";
+    ctx.font = "900 27px Arial";
+    ctx.fillText(p.stock ? "₹" + p.price : "OUT", 38, 242, 68);
+    ctx.font = "bold 15px Arial";
+    ctx.fillText(p.name, 133, 230, 103);
+    ctx.font = "13px Arial";
+    ctx.fillText(p.unit, 133, 246, 100);
+    ctx.restore();
+  }
+  function thumb(id) {
+    const { x, y } = styles[id],
+      d = surface(76, 94);
+    d.drawImage(
+      ctx.canvas,
+      x * scale,
+      y * scale,
+      W * scale,
+      front * scale,
+      0,
+      0,
+      76,
+      94,
+    );
+    d.canvas.style.width = "35px";
+    d.canvas.style.height = "43px";
+    d.canvas.style.borderRadius = "4px";
+    return d.canvas;
+  }
+  return { styles, canvas: ctx.canvas, scale, thumb };
+}

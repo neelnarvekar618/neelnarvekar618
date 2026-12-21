@@ -110,7 +110,7 @@ test("Branch checkout and test gateway", { timeout: 25000 }, async (t) => {
     pin: "400706",
     amount: 79,
     method: "store",
-    items: [1, ...Array(249).fill(0)],
+    items: [1, ...Array(599).fill(0)],
   };
   await t.test("Delivery PIN, server fees and driver handover", async () => {
     await call("orders", { ...body, pin: "400703" }, alice, 400);
@@ -147,7 +147,7 @@ test("Branch checkout and test gateway", { timeout: 25000 }, async (t) => {
           ...body,
           request: randomUUID(),
           amount: last.price + 39,
-          items: [...Array(249).fill(0), 1],
+          items: [...Array(599).fill(0), 1],
         },
         alice,
       )

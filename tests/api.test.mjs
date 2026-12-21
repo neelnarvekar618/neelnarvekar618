@@ -69,16 +69,40 @@ test("MR MART integration", async (t) => {
   const staff = (await call("admin/login", { key })).cookie;
   const inventory = async () => (await call("store")).data.products;
   await t.test(
-    "250 products, 15 departments and standalone pages",
+    "600 products, 15 departments and standalone pages",
     async () => {
       const list = await inventory();
-      assert.equal(list.length, 250);
-      assert.equal(new Set(list.map((x) => x.name)).size, 250);
+      assert.equal(list.length, 600);
+      for (let category = 0; category < 15; category++) {
+        assert.equal(list.filter((p) => p.category === category).length, 40);
+      }
+      for (const asset of [
+        "3d",
+        "market.js",
+        "labels.js",
+        "aisle.js",
+        "market.css",
+        "three.js",
+        "three.core.min.js",
+      ]) {
+        const response = await fetch(origin + "/" + asset);
+        assert.equal(response.status, 200);
+        assert.match(
+          response.headers.get("content-type"),
+          asset === "3d"
+            ? /html/
+            : asset.endsWith("css")
+              ? /css/
+              : /javascript/,
+        );
+        await response.arrayBuffer();
+      }
+      assert.equal(new Set(list.map((x) => x.name)).size, 600);
       assert.equal(new Set(list.map((x) => x.category)).size, 15);
       for (const path of [
-        "shop?page=11",
+        "shop?page=25",
         "category/14",
-        "product/249",
+        "product/599",
         "offers",
         "saved",
         "recipes",
@@ -88,7 +112,7 @@ test("MR MART integration", async (t) => {
         assert.equal(response.status, 200);
         assert.match(await response.text(), /class="pageHead"/);
       }
-      assert.equal((await fetch(origin + "/product/250")).status, 404);
+      assert.equal((await fetch(origin + "/product/600")).status, 404);
     },
   );
   const edit = { id: 0, revision: 0, stock: 1, price: 35 };
@@ -101,7 +125,7 @@ test("MR MART integration", async (t) => {
     )
   )
     time += 1800000;
-  const items = Array(250).fill(0);
+  const items = Array(600).fill(0);
   items[0] = 1;
   const order = {
     time,

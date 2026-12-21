@@ -70,7 +70,8 @@ await atomic(async () => {
     mode: env.MODE,
     version: "1",
     catalog: hash(JSON.stringify(seed.slice(0, 24))),
-    catalog250: hash(JSON.stringify(seed)),
+    catalog250: hash(JSON.stringify(seed.slice(0, 250))),
+    catalog600: hash(JSON.stringify(seed)),
     identity: demo ? "local" : hash(env.PHONE_KEY),
   };
   for (const [k, v] of Object.entries(markers)) {
@@ -893,6 +894,11 @@ const mime = {
 const files = new Map(
   [
     "index.html",
+    "market.html",
+    "market.css",
+    "market.js",
+    "aisle.js",
+    "labels.js",
     "app.js",
     "pack.js",
     "store.js",
@@ -911,6 +917,9 @@ const files = new Map(
     "admin.css",
   ].map((name) => ["/" + name, read("public/" + name)]),
 );
+files.set("/three.js", read("node_modules/three/build/three.module.min.js"));
+files.set("/three.core.min.js", read("node_modules/three/build/three.core.min.js"));
+files.set("/three-license.txt", read("node_modules/three/LICENSE"));
 for (const size of [192, 512])
   files.set(
     "/icon" + size + ".png",
@@ -965,6 +974,7 @@ const server = createServer(async (req, res) => {
     if (path.startsWith("/api/"))
       return res.end(JSON.stringify(await api(req, res, path)));
     if (path === "/") path = "/index.html";
+    if (path === "/3d") path = "/market.html";
     if (path === "/admin") path = "/admin.html";
     check(req.method === "GET" && files.has(path), 404);
     res.setHeader(

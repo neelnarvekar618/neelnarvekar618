@@ -38,12 +38,20 @@ The customer starts a test payment for an owned order. The server creates the IN
 
 ## Multi-page catalog
 
-The demo includes 250 unique grocery items in 15 departments. The 226 additions use illustrative MR MART packs with sample prices and units. Check product data, labels and imagery against actual inventory before sale. Existing product IDs stay fixed. The server verifies the original catalog prefix, then records a separate fingerprint for the expanded list. Restart the service after upgrading and reload old browser tabs to use the extended order format.
+The demo includes 600 unique grocery items in 15 departments. The 576 additions use illustrative MR MART packs with sample prices and units. Check product data, labels and imagery against actual inventory before sale. Existing product IDs stay fixed. The server verifies the original catalog prefix, then records a separate fingerprint for the expanded list. Restart the service after upgrading and reload old browser tabs to use the extended order format.
 
-Open /shop for 24 items per page, /shop?page=11 for the final ten, /categories for departments, /offers for discounts, /recipes for bundles and /saved for favourites. Each category and product gets a direct URL. The basket, branch and favourites follow the browser between pages. Run tests/catalog.py on the disposable preview to check page navigation and the final SKU.
+Open /shop for 24 items per page, /shop?page=25 for the final 24, /categories for departments, /offers for discounts, /recipes for bundles and /saved for favourites. Each category and product gets a direct URL. The basket, branch and favourites follow the browser between pages. Run tests/catalog.py on the disposable preview to check page navigation and the final SKU.
 
 ## Weekly market web app
 
 Weekly list starts with three sample staples. The list editor saves item IDs and an optional rupee budget in local storage. Restock adds one available pack per missing item, keeps existing quantities and skips unavailable items. The basket compares its total including delivery fees with the chosen budget. The budget is advisory. Sign-out clears the server session while local shopping preferences remain on this browser.
 
 The manifest and service worker support installation in compatible browsers over HTTPS. The worker caches only the offline message. Live prices, checkout, admin and order history require connectivity. The store serves its artwork, icons and type locally. No external AI or photo service is required. Run tests/weekly.py alongside the catalog and delivery browser tests using the disposable loopback demo.
+
+## Walkable supermarket
+
+Open /3d in a WebGL 2 browser. Use Find to move between three aisle layouts. Each loads 200 entries from the selected branch, with five departments and 40 products per department. Drag to look, hold the arrows to move, and tap the shelf to add one unit. Desktop controls include WASD, Q/E to rotate, R/F to tilt, Space to pick and C for the cart. Choose Review & checkout to return to the regular order and sign-in flow. Without WebGL, the list view at /shop uses the same basket.
+
+The 3D renderer uses Three.js (MIT, /three-license.txt), local geometry and generated package illustrations. The display shows up to 12 packs in the trolley. Open the cart for every quantity and line total. Prices and stock reflect the catalog at entry. Checkout rechecks quantities and prices on the server. Reload after a branch inventory edit. New SKUs in production start at zero stock.
+
+For a disposable local demo at http://127.0.0.1:3000, run `python tests/market.py` with Playwright and Chromium installed. Set CHROMIUM to an alternate Chromium executable if needed. This tests narrow and wide screens, jumping across all three aisle layouts, selecting a product directly, removing a unit and opening the login step.

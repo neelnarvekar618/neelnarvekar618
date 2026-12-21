@@ -23,7 +23,7 @@ function belongs(i, g) {
 function departments() {
   if ($("departments").children.length) return;
   $("departments").innerHTML =
-    '<a href="/">Home</a><a href="/shop">Shop all</a><a href="/categories">Categories</a><a href="/offers">Offers</a><a href="/recipes">Recipes</a><button onclick="orders()">My orders</button><button onclick="listEditor()">My weekly list</button>';
+    '<a href="/">Home</a><a href="/shop">Shop all</a><a href="/3d">3D store</a><a href="/categories">Categories</a><a href="/offers">Offers</a><a href="/recipes">Recipes</a><button onclick="orders()">My orders</button><button onclick="listEditor()">My weekly list</button>';
   document.querySelectorAll("#departments a,#bottomNav a").forEach((a) => {
     if (a.pathname === route) a.setAttribute("aria-current", "page");
   });
@@ -76,7 +76,7 @@ try {
   if (
     Array.isArray(items) &&
     items.length &&
-    items.every((i) => Number.isInteger(i) && i >= 0 && i < 250)
+    items.every((i) => Number.isInteger(i) && i >= 0 && i < 600)
   )
     staples = [...new Set(items)];
   budget = Number(localStorage.martBudget) || 0;
@@ -177,4 +177,11 @@ async function installApp() {
 }
 if ("serviceWorker" in navigator)
   navigator.serviceWorker.register("/sw.js").catch(() => {});
-initialStore().catch(problem);
+initialStore()
+  .then(() => {
+    if (location.hash === "#basket") {
+      history.replaceState(null, "", location.pathname + location.search);
+      basket();
+    }
+  })
+  .catch(problem);

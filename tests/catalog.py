@@ -10,12 +10,12 @@ with sync_playwright() as p:
         a.wait_for_selector("article")
         assert a.locator("article").count()==24
         assert a.evaluate("document.body.scrollWidth<=innerWidth")
-        a.click('#pages a:text-is("11")')
-        a.wait_for_selector('a[href="/product/249"]')
-        assert a.locator("article").count()==10
-        a.click('a[href="/product/249"]')
+        a.click('#pages a:text-is("25")')
+        a.wait_for_selector('a[href="/product/599"]')
+        assert a.locator("article").count()==24
+        a.click('a[href="/product/599"]')
         a.wait_for_selector('#feature .add')
-        assert "Fox Nuts" in a.title()
+        assert "Mixed Seeds" in a.title()
         a.click('#feature .add')
         a.goto('http://127.0.0.1:3000/categories')
         a.wait_for_selector(".tile")
@@ -23,9 +23,9 @@ with sync_playwright() as p:
         assert a.evaluate("document.body.scrollWidth<=innerWidth")
         a.click('.tile[href="/category/14"]')
         a.wait_for_selector("article")
-        assert a.locator("article").count()==15
+        assert a.locator("article").count()==24
         a.click('header .basket')
-        assert 'Fox Nuts' in a.inner_text('dialog')
+        assert 'Mixed Seeds' in a.inner_text('dialog')
         print(width,"catalog passed")
         a.close()
     b.close()

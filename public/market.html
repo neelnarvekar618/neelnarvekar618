@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>3D supermarket · MR MART</title>
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#004d36" />
+    <link rel="icon" href="/mark.svg" />
+    <link rel="stylesheet" href="/market.css" />
+    <link rel="modulepreload" href="/three.js" />
+    <link rel="modulepreload" href="/three.core.min.js" />
+    <script type="module" src="/market.js"></script>
+  </head>
+  <body>
+    <canvas
+      id="scene"
+      aria-label="3D grocery aisle. Drag to look around and tap products to add them. Use Find to browse with a keyboard."
+    ></canvas>
+    <div id="dot" hidden></div>
+    <header>
+      <a class="brand" href="/" aria-label="Return to MR MART"
+        ><img width="33" height="33" src="/mark.svg" alt="" /><span
+          >MR MART<small id="branch">3D store</small></span
+        ></a
+      >
+      <button id="find" disabled>
+        <svg viewBox="0 0 24 24">
+          <circle cx="10" cy="10" r="7" />
+          <path d="m15 15 6 6" /></svg
+        >Find<span> products</span>
+      </button>
+      <button id="cart" disabled>
+        <svg viewBox="0 0 24 24">
+          <path d="M1 3h3l3 13h12l3-9H5" />
+          <circle cx="9" cy="20" r="1" />
+          <circle cx="18" cy="20" r="1" /></svg
+        ><b id="count">0</b><span>View cart</span><strong id="total">₹0</strong>
+      </button>
+    </header>
+    <div id="toast" role="status" hidden></div>
+    <section id="load" role="status">
+      <img src="/mark.svg" alt="" width="60" height="60" />
+      <h2>Stocking the shelves…</h2>
+      <a href="/shop">Shop in list view</a>
+    </section>
+    <section id="controls" hidden>
+      <div id="pad">
+        <button data-key="w" aria-label="Forward">↑</button
+        ><button data-key="a" aria-label="Move left">←</button
+        ><button data-key="s" aria-label="Back">↓</button
+        ><button data-key="d" aria-label="Move right">→</button>
+      </div>
+      <div id="turn">
+        <button data-key="q" aria-label="Turn left">↶</button
+        ><button data-key="e" aria-label="Turn right">↷</button
+        ><button id="help" aria-label="Instructions">?</button>
+      </div>
+      <div id="hint">Drag to look around · Tap a product to pick it</div>
+      <div id="pick" hidden>
+        <div id="thumb"></div>
+        <div><b id="name"></b><small id="price"></small></div>
+        <button id="add">+ Add</button>
+      </div>
+    </section>
+    <dialog id="panel">
+      <div class="heading">
+        <h2></h2>
+        <button id="close" aria-label="Close">×</button>
+      </div>
+      <div id="contents"></div>
+    </dialog>
+  </body>
+</html>
