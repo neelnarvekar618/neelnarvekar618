@@ -438,6 +438,7 @@ export function build(canvas, products, art, events) {
     clear(aisle);
     slots.clear();
     current = index;
+    events.aisle(index);
     zones[index].forEach((c, i) =>
       shelf(c, i === 4 ? 0 : i < 2 ? -1 : 1, i % 2 === 1),
     );
@@ -622,9 +623,19 @@ export function build(canvas, products, art, events) {
     }
     requestAnimationFrame(animate);
   }
-  load(0);
+  load(events.initial);
   resize();
   addEventListener("resize", resize);
   animate(performance.now());
-  return { keys, basket, fly, locate, reset };
+  return {
+    keys,
+    basket,
+    fly,
+    locate,
+    reset,
+    enter(index) {
+      load(index);
+      reset();
+    },
+  };
 }

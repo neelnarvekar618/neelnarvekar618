@@ -71,6 +71,14 @@ test("MR MART integration", async (t) => {
   await t.test(
     "600 products, 15 departments and standalone pages",
     async () => {
+      for (const path of ["/", "/admin", "/3d", "/roam?zone=1"]) {
+        const page = await fetch(origin + path);
+        assert.equal(page.status, 200);
+        const expected = path.startsWith("/roam") ? "self" : "none";
+        assert.ok(page.headers.get("content-security-policy").includes("frame-ancestors '" + expected + "'"));
+        const html = await page.text();
+        if (path === "/") assert.match(html, /id="walkRows"/);
+      }
       const list = await inventory();
       assert.equal(list.length, 600);
       for (let category = 0; category < 15; category++) {

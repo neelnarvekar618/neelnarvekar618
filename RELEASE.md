@@ -55,3 +55,9 @@ Open /3d in a WebGL 2 browser. Use Find to move between three aisle layouts. Eac
 The 3D renderer uses Three.js (MIT, /three-license.txt), local geometry and generated package illustrations. The display shows up to 12 packs in the trolley. Open the cart for every quantity and line total. Prices and stock reflect the catalog at entry. Checkout rechecks quantities and prices on the server. Reload after a branch inventory edit. New SKUs in production start at zero stock.
 
 For a disposable local demo at http://127.0.0.1:3000, run `python tests/market.py` with Playwright and Chromium installed. Set CHROMIUM to an alternate Chromium executable if needed. This tests narrow and wide screens, jumping across all three aisle layouts, selecting a product directly, removing a unit and opening the login step.
+
+## Roam from the customer homepage
+
+The customer URL stays at / during the walk and checkout. Choose Roam the store from the hero or navigation, or select one of the three numbered entrances below the hero. Switch aisles with 01–03 or use Find for every department. Exit restores the homepage basket. Review & checkout opens the regular basket and login on the parent page. The separate /3d shortcut remains available.
+
+Only /roam is frameable by this same origin. The parent checks the child window and origin before accepting exit, list or checkout actions. The child does not submit payment or order data to the parent. Run `python tests/roam.py` against a local disposable demo to check aisle switching, search and same-URL checkout.

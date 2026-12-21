@@ -23,7 +23,7 @@ function belongs(i, g) {
 function departments() {
   if ($("departments").children.length) return;
   $("departments").innerHTML =
-    '<a href="/">Home</a><a href="/shop">Shop all</a><a href="/3d">3D store</a><a href="/categories">Categories</a><a href="/offers">Offers</a><a href="/recipes">Recipes</a><button onclick="orders()">My orders</button><button onclick="listEditor()">My weekly list</button>';
+    '<a href="/">Home</a><a href="/shop">Shop all</a><button data-roam="0">Roam the store</button><a href="/categories">Categories</a><a href="/offers">Offers</a><a href="/recipes">Recipes</a><button onclick="orders()">My orders</button><button onclick="listEditor()">My weekly list</button>';
   document.querySelectorAll("#departments a,#bottomNav a").forEach((a) => {
     if (a.pathname === route) a.setAttribute("aria-current", "page");
   });
@@ -177,6 +177,69 @@ async function installApp() {
 }
 if ("serviceWorker" in navigator)
   navigator.serviceWorker.register("/sw.js").catch(() => {});
+const walk = document.createElement("dialog");
+walk.id = "walk";
+walk.setAttribute("aria-label", "Roam MR MART");
+document.body.append(walk);
+if (route === "/") {
+  $("roam").hidden = false;
+  [
+    [9, 10, 11, 7, 2],
+    [3, 0, 14, 1, 8],
+    [4, 5, 13, 12, 6],
+  ].forEach((departments, index) => {
+    const row = document.createElement("button");
+    row.dataset.roam = index;
+    row.innerHTML =
+      "<b>0" +
+      (index + 1) +
+      "</b><span>" +
+      departments.map((i) => C[i]).join(" · ") +
+      "</span>" +
+      icon("arrow");
+    $("walkRows").append(row);
+  });
+} else $("roam").remove();
+function finishWalk(action) {
+  if (!walk.open) return;
+  walk.close();
+  walk.replaceChildren();
+  try {
+    const items = JSON.parse(localStorage.mrmartVashi);
+    if (items?.[0] && typeof items[0] === "object" && Array.isArray(items[1]))
+      [cart, saved] = items;
+  } catch {}
+  render();
+  if (action === "checkout") basket();
+  if (action === "list") location.assign("/shop");
+}
+walk.oncancel = (e) => {
+  e.preventDefault();
+  finishWalk();
+};
+document.addEventListener("click", (e) => {
+  const trigger = e.target.closest("[data-roam]");
+  if (!trigger || walk.open) return;
+  const frame = document.createElement("iframe");
+  frame.title = "3D grocery aisles";
+  frame.src = "/roam?zone=" + trigger.dataset.roam;
+  const exit = document.createElement("button");
+  exit.textContent = "×";
+  exit.setAttribute("aria-label", "Exit store");
+  exit.onclick = () => finishWalk();
+  walk.replaceChildren(frame, exit);
+  walk.showModal();
+  frame.focus();
+});
+window.addEventListener("message", (e) => {
+  if (
+    !walk.open ||
+    e.origin !== location.origin ||
+    e.source !== walk.querySelector("iframe")?.contentWindow
+  )
+    return;
+  if (["checkout", "exit", "list"].includes(e.data)) finishWalk(e.data);
+});
 initialStore()
   .then(() => {
     if (location.hash === "#basket") {

@@ -602,3 +602,28 @@ body:not([data-page]):not(.searching) #grid article {
   .campaign:before{left:auto;right:0;width:85%;mask-image:linear-gradient(90deg,transparent 31%,black 54%),linear-gradient(180deg,transparent,black 14%);mask-composite:intersect}
 }
 @media(max-width:360px){.campaign:before{width:78%}.hero h1{font-size:23px}}
+
+#roam:not([hidden]){display:grid;grid-template-columns:40% 1fr;gap:clamp(22px,3vw,48px);padding:16px 30px 16px 16px;background:#eaf3e9;border-radius:25px;margin-top:22px}
+body.searching #roam:not([hidden]){display:none}
+.walkMap{align-self:center;padding:10px 0}
+.walkLabel{font-size:11px;font-weight:850;color:#176449;letter-spacing:1.7px}
+.walkMap h2{font-size:clamp(26px,2.65vw,39px);margin:4px 0 0;letter-spacing:-1.4px}
+.walkMap p{font-size:14px;margin:4px 0 15px;color:#426052}
+.walkPreview{border-radius:17px;position:relative;overflow:hidden;min-height:235px}
+.walkPreview img{display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform .35s}
+.walkPreview:hover img{transform:scale(1.035)}
+.walkPreview span{position:absolute;bottom:15px;left:15px;background:#ffda50;padding:11px 17px;border-radius:40px;display:flex;gap:10px;align-items:center}
+#walkRows button{border-top:1px solid #ccddcf;width:100%;display:flex;gap:13px;align-items:center;padding:10px 0;text-align:left;font-size:14px;font-weight:650}
+#walkRows button b{background:#00533b;color:white;border-radius:9px;min-width:33px;text-align:center;line-height:32px}
+#walkRows button:hover b{background:#ffe06e;color:#103c2d}
+#walkRows svg{margin-left:auto;width:18px}
+#walk{padding:0;margin:0;inset:0;overflow:hidden;width:100vw;height:100dvh;max-width:none;max-height:none;border-radius:0;background:#eaf3e9}
+#walk iframe{width:100%;height:100%;display:block;border:none}
+#walk>button{position:absolute;right:clamp(12px,2vw,28px);top:calc(clamp(12px,2vw,28px) + env(safe-area-inset-top));width:43px;height:43px;line-height:40px;font-size:27px;border-radius:50%;color:#143528;background:white;box-shadow:0 3px 16px #00140926}
+@media(max-width:760px){
+#roam:not([hidden]){grid-template-columns:1fr;padding:12px;gap:5px}
+.walkPreview{min-height:165px}
+.walkMap{padding:10px 6px 0}
+#walkRows button{font-size:13px;gap:10px}
+.walkPreview span{font-size:13px;padding:9px 14px}
+}

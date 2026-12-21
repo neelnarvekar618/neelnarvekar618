@@ -16,7 +16,12 @@
 <button id="account">Login</button><button id="fav" aria-label="Saved items" onclick="filter('Saved')"><i data-i="heart"></i></button><button class="pill basket" aria-label="Basket" onclick="basket()"><i data-i="cart"></i><span>Basket</span><span class=count id=count>0</span></button>
 </header><nav aria-label="Categories"><div id=departments></div></nav></div>
 <main>
-<section class="hero"><div class="campaign"><div class="tag"><i data-i="leaf"></i> THE WEEKLY MARKET</div><h1>Fresh finds.<br>Full baskets.</h1><p>Shop your local store for pickup<br>or delivery to your door.</p><a class="pill" href="/3d">Enter 3D store <i data-i="arrow"></i></a></div><div id="weekly"></div></section>
+<section class="hero"><div class="campaign"><div class="tag"><i data-i="leaf"></i> THE WEEKLY MARKET</div><h1>Fresh finds.<br>Full baskets.</h1><p>Shop your local store for pickup<br>or delivery to your door.</p><button class="pill" data-roam="0">Roam the store <i data-i="arrow"></i></button></div><div id="weekly"></div></section>
+<section id="roam" aria-labelledby="roamTitle" hidden>
+<button class="walkPreview" data-roam="0" aria-label="Start walking through MR MART"><img src="/aisle-preview.webp" width="690" height="390" alt="A trolley between stocked MR MART shelves"><span><i data-i="store"></i> Start walking <i data-i="arrow"></i></span></button>
+<div class="walkMap"><div class="walkLabel">3D STORE &nbsp; / &nbsp; 600 PRODUCTS</div>
+<h2 id="roamTitle">Roam the store</h2><p>Choose an aisle and tap products to add them to your basket.</p>
+<div id="walkRows"></div></div></section>
 <div class="heading sectionTitle row between"><h2>Shop by aisle</h2><a href="/categories">All 15 aisles →</a></div>
       <div class="cats" id="cats"></div>
       <section id="shop">

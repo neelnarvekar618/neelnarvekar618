@@ -917,6 +917,7 @@ const files = new Map(
     "admin.css",
   ].map((name) => ["/" + name, read("public/" + name)]),
 );
+files.set("/aisle-preview.webp", Buffer.from(read("public/aisle-preview.txt").toString(), "base64"));
 files.set("/three.js", read("node_modules/three/build/three.module.min.js"));
 files.set("/three.core.min.js", read("node_modules/three/build/three.core.min.js"));
 files.set("/three-license.txt", read("node_modules/three/LICENSE"));
@@ -951,6 +952,7 @@ for (const [route, title] of routes) {
   files.set(route, Buffer.from(html));
 }
 const server = createServer(async (req, res) => {
+  const embedded = req.url.split("?")[0] === "/roam";
   res.setHeader("Cache-Control", "no-store");
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("X-Robots-Tag", "noindex");
@@ -959,9 +961,9 @@ const server = createServer(async (req, res) => {
     "Content-Security-Policy",
     "default-src 'self'; script-src 'self'" +
       (gateway
-        ? " https://checkout.razorpay.com; frame-src https://*.razorpay.com; connect-src 'self' https://*.razorpay.com; img-src 'self' data: https://*.razorpay.com"
+        ? " https://checkout.razorpay.com; frame-src 'self' https://*.razorpay.com; connect-src 'self' https://*.razorpay.com; img-src 'self' data: https://*.razorpay.com"
         : "; img-src 'self'") +
-      "; script-src-attr 'unsafe-inline'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'",
+      "; script-src-attr 'unsafe-inline'; style-src 'self' 'unsafe-inline'; frame-ancestors " + (embedded ? "'self'" : "'none'") + "; base-uri 'none'; form-action 'self'; object-src 'none'",
   );
   res.setHeader("Content-Type", "application/json");
   try {
@@ -974,7 +976,7 @@ const server = createServer(async (req, res) => {
     if (path.startsWith("/api/"))
       return res.end(JSON.stringify(await api(req, res, path)));
     if (path === "/") path = "/index.html";
-    if (path === "/3d") path = "/market.html";
+    if (path === "/3d" || embedded) path = "/market.html";
     if (path === "/admin") path = "/admin.html";
     check(req.method === "GET" && files.has(path), 404);
     res.setHeader(

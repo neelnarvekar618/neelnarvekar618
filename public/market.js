@@ -1,6 +1,23 @@
 import { labels, names } from "./labels.js";
-import { build } from "./aisle.js";
+import { build, zones } from "./aisle.js";
 const $ = (id) => document.getElementById(id);
+const embedded = parent !== window && location.pathname === "/roam";
+if (embedded) {
+  document.body.classList.add("embedded");
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest("a");
+    if (!a) return;
+    e.preventDefault();
+    parent.postMessage(
+      a.hash === "#basket"
+        ? "checkout"
+        : a.pathname === "/shop"
+          ? "list"
+          : "exit",
+      location.origin,
+    );
+  });
+}
 const panel = $("panel"),
   content = $("contents");
 let products,
@@ -307,7 +324,20 @@ async function start() {
     fail("3D paused. Reload to resume."),
   );
   art = labels(products);
+  const buttons = Array.from(document.querySelectorAll("#zones button"));
+  buttons.forEach((b, i) => {
+    b.title = zones[i].map((c) => names[c]).join(", ");
+    b.setAttribute("aria-label", "Aisle " + (i + 1) + " · " + b.title);
+    b.onclick = () => view.enter(i);
+  });
+  const requested = Number(new URLSearchParams(location.search).get("zone"));
   view = build(canvas, products, art, {
+    initial: Number.isInteger(requested) && zones[requested] ? requested : 0,
+    aisle(index) {
+      buttons.forEach((b, i) =>
+        b.setAttribute("aria-pressed", String(i === index)),
+      );
+    },
     focus,
     pick: (p) => change(p, 1, true),
   });
