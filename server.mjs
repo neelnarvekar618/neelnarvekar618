@@ -886,12 +886,21 @@ const mime = {
   webp: "image/webp",
   woff2: "font/woff2",
   txt: "text/plain",
+  svg: "image/svg+xml",
+  png: "image/png",
+  webmanifest: "application/manifest+json",
 };
 const files = new Map(
   [
     "index.html",
     "app.js",
     "pack.js",
+    "store.js",
+    "store.css",
+    "mark.svg",
+    "app.webmanifest",
+    "sw.js",
+    "offline.html",
     "styles.css",
     "mart.webp",
     "more.webp",
@@ -902,6 +911,11 @@ const files = new Map(
     "admin.css",
   ].map((name) => ["/" + name, read("public/" + name)]),
 );
+for (const size of [192, 512])
+  files.set(
+    "/icon" + size + ".png",
+    Buffer.from(read("public/icon" + size + ".txt").toString(), "base64"),
+  );
 import categories from "./categories.json" with { type: "json" };
 const routes = new Map([
   ["/shop", "All groceries"],
@@ -937,7 +951,7 @@ const server = createServer(async (req, res) => {
     "default-src 'self'; script-src 'self'" +
       (gateway
         ? " https://checkout.razorpay.com; frame-src https://*.razorpay.com; connect-src 'self' https://*.razorpay.com; img-src 'self' data: https://*.razorpay.com"
-        : "") +
+        : "; img-src 'self'") +
       "; script-src-attr 'unsafe-inline'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'",
   );
   res.setHeader("Content-Type", "application/json");

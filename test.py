@@ -16,12 +16,12 @@ with sync_playwright() as p:
         assert a.evaluate('document.body.scrollWidth')==w
         if os.getenv('CAPTURE'):
             a.screenshot(path=f'{w}.png')
-        assert a.locator('article').count()==12,errors
-        a.click('nav a:text("Offers")')
+        assert a.locator('#grid article').count()==12,errors
+        a.goto("http://127.0.0.1:3000/offers")
         a.wait_for_selector('article')
         assert a.locator('article').count()==a.locator('.discount').count()
         a.wait_for_selector('article')
-        a.click('.tile:text("Fruits")')
+        a.goto("http://127.0.0.1:3000/category/1")
         a.wait_for_selector('article')
         assert a.locator('article').count()==20
         a.select_option('#sort','asc')
@@ -73,10 +73,10 @@ with sync_playwright() as p:
         assert 'confirmed' in a.inner_text('dialog')
         a.reload()
         a.wait_for_selector("article")
-        a.click('#fav')
+        a.click('.bottom a[href="/saved"]')
         a.wait_for_selector('article')
         assert a.locator('article').count()==1
-        a.click('nav button:text("My orders")')
+        a.click('.bottom button:text("Order history")')
         a.wait_for_selector("dialog .info")
         assert label in a.inner_text('dialog')
         a.click('text=Reschedule')
@@ -90,7 +90,7 @@ with sync_playwright() as p:
         a.click('text=Add to basket again')
         assert '₹132' in a.inner_text('dialog')
         a.keyboard.press('Escape')
-        a.click('nav a:text("Recipes")')
+        a.click('.bottom a:text("Recipes")')
         a.locator('.kit button').first.click()
         assert '₹316' in a.inner_text('dialog')
         a.click('dialog .pill')

@@ -17,11 +17,11 @@ with sync_playwright() as p:
         a.wait_for_selector('#feature .add')
         assert "Fox Nuts" in a.title()
         a.click('#feature .add')
-        a.click('nav a[href="/categories"]')
+        a.goto('http://127.0.0.1:3000/categories')
         a.wait_for_selector(".tile")
         assert a.locator(".tile").count()==15
         assert a.evaluate("document.body.scrollWidth<=innerWidth")
-        a.click('.tile:text("Nuts & seeds")')
+        a.click('.tile[href="/category/14"]')
         a.wait_for_selector("article")
         assert a.locator("article").count()==15
         a.click('header .basket')

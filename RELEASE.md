@@ -41,3 +41,9 @@ The customer starts a test payment for an owned order. The server creates the IN
 The demo includes 250 unique grocery items in 15 departments. The 226 additions use illustrative MR MART packs with sample prices and units. Check product data, labels and imagery against actual inventory before sale. Existing product IDs stay fixed. The server verifies the original catalog prefix, then records a separate fingerprint for the expanded list. Restart the service after upgrading and reload old browser tabs to use the extended order format.
 
 Open /shop for 24 items per page, /shop?page=11 for the final ten, /categories for departments, /offers for discounts, /recipes for bundles and /saved for favourites. Each category and product gets a direct URL. The basket, branch and favourites follow the browser between pages. Run tests/catalog.py on the disposable preview to check page navigation and the final SKU.
+
+## Weekly market web app
+
+Weekly list starts with three sample staples. The list editor saves item IDs and an optional rupee budget in local storage. Restock adds one available pack per missing item, keeps existing quantities and skips unavailable items. The basket compares its total including delivery fees with the chosen budget. The budget is advisory. Sign-out clears the server session while local shopping preferences remain on this browser.
+
+The manifest and service worker support installation in compatible browsers over HTTPS. The worker caches only the offline message. Live prices, checkout, admin and order history require connectivity. The store serves its artwork, icons and type locally. No external AI or photo service is required. Run tests/weekly.py alongside the catalog and delivery browser tests using the disposable loopback demo.

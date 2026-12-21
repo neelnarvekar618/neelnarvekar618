@@ -1,4 +1,13 @@
 const icons = {
+  cart: "M2 3h3l3 13h12l2-10H6M11 20a1 1 0 11-2 0 1 1 0 112 0M20 20a1 1 0 11-2 0 1 1 0 112 0",
+  home: "M3 10L12 2l9 8v11H3ZM9 21V13h6v8",
+  user: "M16 7a4 4 0 11-8 0 4 4 0 118 0M4 21v-2a8 6 0 0116 0v2",
+  grid: "M3 3h7v7H3ZM14 3h7v7h-7ZM3 14h7v7H3ZM14 14h7v7h-7Z",
+  bot: "M4 8h16v12H4ZM12 8V4H9M9 13v2m6-2v2M2 12v4m20-4v4",
+  clock: "M22 12a10 10 0 11-20 0 10 10 0 1120 0M12 6v6l4 2",
+  leaf: "M4 20L15 9M6 18C1 5 14 6 20 3Q22 24 6 18",
+  shield: "M12 2L3 6v6Q4 19 12 22Q20 19 21 12V6ZM8 12l3 3 5-6",
+  undo: "M3 4v6h6M3 10a9 9 0 11 2 9",
   store:
     "M3 10v11h18V10M2 9l2-6h16l2 6q-2 5-5 1-2 4-5 0-3 4-5 0-3 4-5-1M9 21v-7h6v7",
   pin: "M12 22S4 14 4 9a8 8 0 1116 0q0 5-8 13M15 9a3 3 0 11-6 0 3 3 0 016 0",
@@ -132,7 +141,7 @@ function step(i) {
         '" onclick="change(' +
         i +
         ',1)">+</button></div>'
-    : '<button class=add onclick="change(' + i + ',1)">Add ＋</button>';
+    : '<button class=add onclick="change(' + i + ',1)">ADD</button>';
 }
 function render() {
   if (!P.length) return;
@@ -146,6 +155,7 @@ function render() {
   });
   if (n && deliver) sum += shop.fee;
   $("count").textContent = n;
+  $("count").hidden = !n;
   $("float").innerHTML = n
     ? '<button class="pill between" onclick="basket()">' +
       n +
@@ -158,21 +168,9 @@ function render() {
       "</span></button>"
     : "";
   $("fav").className = saved.length ? "on" : "";
-  $("cats").innerHTML = C.slice(0, route === "/" ? 5 : C.length)
-    .map(
-      (c, i) =>
-        '<button class="tile ' +
-        (cat === c ? "active" : "") +
-        '" style="background:' +
-        ["#e6f4db", "#ffe6dc", "#e1f2fb", "#fff0ce", "#f0e8fb"][i % 5] +
-        '" onclick="filter(C[' +
-        i +
-        '])">' +
-        c +
-        pic([4, 5, 2, 3, 6][i] ?? P.findIndex((p) => p[4] === i)) +
-        "</button>",
-    )
-    .join("");
+  $("mobileCount").textContent = n ? "(" + n + ")" : "";
+  departments();
+  weekly();
   $("title").textContent = q.value
     ? "Search results"
     : cat === "All"
@@ -189,6 +187,8 @@ function render() {
   ids.sort((a, b) => rank(a) - rank(b));
   const size = route === "/" && !q.value ? 12 : 24;
   ids = ids.filter((i) => {
+    if (route === "/shop" && groups[group] && !q.value && !belongs(i, group))
+      return false;
     const [name, , , old, c] = P[i];
     return (
       (cat === "All" ||
@@ -203,6 +203,7 @@ function render() {
   const href = (n) => {
     const u = new URL(location.href);
     u.search = "";
+    if (groups[group]) u.searchParams.set("group", group);
     u.searchParams.set("page", n);
     if (q.value) u.searchParams.set("q", q.value);
     if ($("sort").value) u.searchParams.set("sort", $("sort").value);
@@ -271,7 +272,9 @@ function render() {
           (old ? " <s>₹" + old + "</s>" : "") +
           "</strong>" +
           step(i) +
-          "</div></article>"
+          '</div><button class=buy onclick="buy(' +
+          i +
+          ')">Buy now</button></article>'
         );
       })
       .join("") ||
@@ -280,6 +283,10 @@ function render() {
         ? "Tap a heart to save a grocery item."
         : "No groceries matched your search.") +
       "<button class=pill onclick=\"filter('All')\">Browse all</button></div>";
+  if (route === "/" && !q.value) {
+    $("title").textContent = "Market picks";
+    shelves();
+  }
   $("matches").textContent =
     (featured ? "12 of " : "") + ids.length + " products";
   document.body.classList.toggle("searching", !!q.value);
@@ -502,17 +509,12 @@ async function refresh(id = shop?.id || "vashi", mode = deliver) {
   deliver = mode;
   gatewayEnabled = data.gateway;
   document.querySelector(".place div").innerHTML =
-    "<small>" + (deliver ? "Delivery" : "Pick up at") + "</small>" + shop.name;
-  if (document.querySelector(".hero")) {
-    document.querySelector(".hero h1").innerHTML = deliver
-      ? "Shop online.<br>Get it delivered."
-      : "Shop online.<br>Pick up in store.";
-    document.querySelector(".hero p").textContent = deliver
-      ? "Delivery to " + shop.pin + " from " + shop.name + " · ₹" + shop.fee
-      : "Free pickup at " +
-        shop.name +
-        " or delivery to your door. Choose a store and time.";
-  }
+    (deliver ? "Delivery" : "Pickup") +
+    " · " +
+    shop.name +
+    "<small>" +
+    shop.pin +
+    " · Change store</small>";
   demo = data.demo;
   signedIn = data.logged;
   stock = data.products.map((p) => p.stock);
@@ -624,21 +626,22 @@ function basket() {
   if (!n) return show("Your basket", "<p>Your basket is empty.</p>" + shopBtn);
   show(
     "Your basket",
-    P.map(([name, u, p], i) =>
-      cart[i]
-        ? '<div class="row between item">' +
-          pic(i) +
-          "<div><b>" +
-          name +
-          "</b><small>" +
-          u +
-          " · ₹" +
-          p * cart[i] +
-          "</small></div>" +
-          step(i) +
-          "</div>"
-        : "",
-    ).join("") +
+    budgetLine() +
+      P.map(([name, u, p], i) =>
+        cart[i]
+          ? '<div class="row between item">' +
+            pic(i) +
+            "<div><b>" +
+            name +
+            "</b><small>" +
+            u +
+            " · ₹" +
+            p * cart[i] +
+            "</small></div>" +
+            step(i) +
+            "</div>"
+          : "",
+      ).join("") +
       (savings
         ? "<div class=info>You saved ₹" + savings + " on this basket.</div>"
         : "") +
@@ -1057,4 +1060,3 @@ async function initialStore() {
   }
   await refresh("vashi", false);
 }
-initialStore().catch(problem);

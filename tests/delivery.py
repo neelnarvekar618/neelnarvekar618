@@ -51,7 +51,7 @@ with sync_playwright() as p:
         page.wait_for_selector("text="+code+" · Delivered")
         page.goto("http://127.0.0.1:3000/")
         page.wait_for_selector("article")
-        page.click('nav button:text("My orders")')
+        page.click('.bottom button:text("Order history")')
         page.wait_for_selector("text="+code+" · Delivered")
         page.close()
         print(width,"delivery passed",flush=True)
