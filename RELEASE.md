@@ -61,3 +61,9 @@ For a disposable local demo at http://127.0.0.1:3000, run `python tests/market.p
 The customer URL stays at / during the walk and checkout. Choose Roam the store from the hero or navigation, or select one of the three numbered entrances below the hero. Switch aisles with 01–03 or use Find for every department. Exit restores the homepage basket. Review & checkout opens the regular basket and login on the parent page. The separate /3d shortcut remains available.
 
 Only /roam is frameable by this same origin. The parent checks the child window and origin before accepting exit, list or checkout actions. The child does not submit payment or order data to the parent. Run `python tests/roam.py` against a local disposable demo to check aisle switching, search and same-URL checkout.
+
+## Continuous walkthrough
+
+All 600 SKUs occupy a shared MR MART floor. Walk across the front or back of the shelving to change aisles. Entry includes a brief automatic approach unless the device requests reduced motion. Auto walk starts the guided route. Pause walk holds the current position. Dragging, using manual movement, opening Find or picking a product returns control to the shopper. Turn toward the entrance near the numbered billing counters for the basket shortcut. The layout is illustrative and does not reproduce an actual branch floor plan.
+
+Run `npm test` to sample all three tour paths and check shelf and counter clearances. Run `python tests/roam.py` on the disposable preview for the guided controls and shared checkout.

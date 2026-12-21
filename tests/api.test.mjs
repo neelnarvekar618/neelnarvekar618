@@ -89,6 +89,7 @@ test("MR MART integration", async (t) => {
         "market.js",
         "labels.js",
         "aisle.js",
+        "floor.js",
         "market.css",
         "three.js",
         "three.core.min.js",

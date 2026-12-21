@@ -98,6 +98,7 @@ function restore() {
 }
 function change(p, delta, fly = false) {
   const q = cart[p.id] || 0;
+  view.stop();
   if (delta > 0 && q >= Math.min(99, p.stock))
     return message("No more available at " + shop.name, true);
   if (q + delta > 0) cart[p.id] = q + delta;
@@ -121,6 +122,7 @@ function change(p, delta, fly = false) {
   }
 }
 function open(title) {
+  view.stop();
   view.keys.clear();
   panel.querySelector("h2").textContent = title;
   content.replaceChildren();
@@ -239,7 +241,7 @@ function find() {
 function help() {
   open("Shopping in 3D");
   for (const t of [
-    "Drag to look around. Hold the arrows to walk or turn. Use Find to jump to any of the 15 departments.",
+    "Auto walk takes you through all three aisles. Drag or steer to take control. Cross between aisles at either end. Turn back toward the entrance for billing.",
     "Tap a product or aim the centre dot at it and press Add. The cart and prices are shared with the regular store.",
     "Keyboard controls · WASD to walk, Q/E to turn, R/F to look up or down, Space to pick, and C for your cart.",
   ])
@@ -332,6 +334,13 @@ async function start() {
   });
   const requested = Number(new URLSearchParams(location.search).get("zone"));
   view = build(canvas, products, art, {
+    walking(active) {
+      $("tour").textContent = active ? "Pause walk" : "Auto walk";
+      $("tour").setAttribute("aria-pressed", String(active));
+    },
+    billing(near) {
+      $("billing").hidden = !near;
+    },
     initial: Number.isInteger(requested) && zones[requested] ? requested : 0,
     aisle(index) {
       buttons.forEach((b, i) =>
@@ -340,6 +349,11 @@ async function start() {
     },
     focus,
     pick: (p) => change(p, 1, true),
+  });
+  $("tour").onclick = () => view.toggle();
+  $("billing").onclick = basket;
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) view.stop();
   });
   restore();
   controls();

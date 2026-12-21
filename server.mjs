@@ -898,6 +898,7 @@ const files = new Map(
     "market.css",
     "market.js",
     "aisle.js",
+    "floor.js",
     "labels.js",
     "app.js",
     "pack.js",

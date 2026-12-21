@@ -20,6 +20,11 @@ with sync_playwright() as p:
         scene=page.frame_locator("#walk iframe")
         scene.locator("#find:enabled").wait_for()
         print(w,"ready",flush=True)
+        expect(scene.locator("#tour")).to_have_text("Auto walk")
+        scene.locator("#tour").click()
+        expect(scene.locator("#tour")).to_have_text("Pause walk")
+        scene.locator("#tour").click()
+        expect(scene.locator("#tour")).to_have_text("Auto walk")
         expect(scene.locator('#zones [aria-pressed=true]')).to_have_text("02")
         assert page.url==url
         scene.locator("#zones button").last.click()

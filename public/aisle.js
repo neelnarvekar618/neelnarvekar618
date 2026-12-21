@@ -1,3 +1,4 @@
+import { lanes, nearest, free, route } from "./floor.js";
 import * as T from "./three.js";
 import { names, surface, W, H, front } from "./labels.js";
 
@@ -161,76 +162,188 @@ function sign(group, x, y, z, w, h, text, bg, fg = "white", logo = false) {
   m.position.set(x, y, z);
   group.add(m);
 }
-function room(scene) {
+function room(scene, atlas, art, products, displays) {
   const { box, finish } = batch(scene);
-  const d = surface(1024, 1024);
-  d.fillStyle = "#d9d8d5";
-  d.fillRect(0, 0, 1024, 1024);
-  for (let i = 0; i < 34000; i++) {
-    d.fillStyle = i % 2 ? "#655f521a" : "#ffffff66";
+  const d = surface(768, 768);
+  d.fillStyle = "#d7d6d0";
+  d.fillRect(0, 0, 768, 768);
+  for (let i = 0; i < 19000; i++) {
+    d.fillStyle = i % 2 ? "#635c5420" : "#ffffff70";
     d.fillRect(
-      Math.random() * 1024,
-      Math.random() * 1024,
+      Math.random() * 768,
+      Math.random() * 768,
       Math.random() * 3,
       Math.random() * 3,
     );
   }
-  for (let i = 0; i < 1024; i += 256) {
-    d.fillStyle = "#8d8d852e";
-    d.fillRect(i, 0, 1, 1024);
-    d.fillRect(0, i, 1024, 1);
+  for (let i = 0; i < 768; i += 192) {
+    d.fillStyle = "#68695e72";
+    d.fillRect(i, 0, 1.4, 768);
+    d.fillRect(0, i, 768, 1.4);
+    d.fillStyle = "#fff8";
+    d.fillRect(i + 2, 0, 1, 768);
+    d.fillRect(0, i + 2, 768, 1);
   }
   const map = texture(d.canvas);
   map.wrapS = map.wrapT = T.RepeatWrapping;
-  map.repeat.set(2, 7);
+  map.repeat.set(6, 11);
   const floor = new T.Mesh(
-    new T.PlaneGeometry(6, 21),
-    new T.MeshPhongMaterial({ map, shininess: 9, specular: 0x282724 }),
+    new T.PlaneGeometry(16, 30),
+    new T.MeshPhongMaterial({ map, shininess: 16, specular: 0x393933 }),
   );
   floor.rotation.x = -pi / 2;
+  floor.position.z = 1.2;
   scene.add(floor);
-  box(0, 3.63, 0, 6, 0.16, 21, "#083b2d");
-  for (let i = -10; i <= 10; i++) {
-    box(0, 3.49, i, 6, 0.12, 0.105, "#12513f");
-    for (const x of [-1.72, 0, 1.72]) {
-      box(x, 3.424, i, 0.094, 0.038, 0.96, "#7f9286");
-      box(x, 3.39, i, 0.069, 0.036, 0.87, "#fffef2", cube, flat);
+  const shadow = surface(64, 64);
+  for (let i = 0; i < 24; i++) {
+    shadow.fillStyle = "#21281c0b";
+    shadow.fillRect(i, i, 64 - i * 2, 64 - i * 2);
+  }
+  const shadeMat = new T.MeshBasicMaterial({
+    map: texture(shadow.canvas),
+    transparent: true,
+    depthWrite: false,
+  });
+  function shade(x, z, w, l) {
+    const m = new T.Mesh(new T.PlaneGeometry(w, l), shadeMat);
+    m.rotation.x = -pi / 2;
+    m.position.set(x, 0.004, z);
+    scene.add(m);
+  }
+  box(0, 4.55, 1.2, 16, 0.16, 30, "#deded8");
+  for (let z = -13; z < 16; z += 2) {
+    box(0, 4.31, z, 16, 0.24, 0.13, "#bbbdb7");
+    for (const x of [-6.8, -3.6, -1.6, 1.6, 3.6, 6.8]) {
+      box(x, 3.94, z, 0.17, 0.09, 1.94, "#aeb4ad");
+      box(x, 3.88, z, 0.14, 0.045, 1.89, "#ffffff", cube, flat);
+      box(x, 4.13, z, 0.018, 0.37, 0.018, steel);
     }
   }
+  for (const x of [-5.2, 0, 5.2]) {
+    box(x, 4.05, 1.2, 0.07, 0.075, 29.8, "#ba3830");
+    for (let z = -12; z < 16; z += 3)
+      box(x, 3.99, z, 0.09, 0.09, 0.09, "#9e302b");
+  }
   for (const side of [-1, 1]) {
-    box(side * 2.69, 1.78, 0, 0.15, 3.56, 20, "#f9f8ee");
-    box(0, 1.8, side * 9.88, 6, 3.6, 0.18, "#edf1e7");
-    box(0, 2.96, side * 9.73, 5.5, 1.18, 0.14, green, cube, flat);
-    const end = new T.Group();
-    end.position.z = side * 9.64;
-    end.rotation.y = side > 0 ? pi : 0;
-    scene.add(end);
-    sign(end, 0, 2.98, 0, 3.02, 0.78, "MR MART", green, "#fff", true);
-    // Contact shadows under the shelf bases.
-    const g = surface(128, 4),
-      r = g.createLinearGradient(0, 0, 128, 0);
-    r.addColorStop(0, "#19291b60");
-    r.addColorStop(1, "#19291b00");
-    g.fillStyle = r;
-    g.fillRect(0, 0, 128, 4);
-    const shade = new T.Mesh(
-      new T.PlaneGeometry(0.73, 18.5),
-      new T.MeshBasicMaterial({
-        map: texture(g.canvas),
-        transparent: true,
-        depthWrite: false,
-      }),
+    box(side * 7.915, 2.25, 1.2, 0.15, 4.5, 30, cream);
+    box(side * 7.804, 3.25, 1.2, 0.07, 0.7, 30, green);
+    const z = side < 0 ? -13.55 : 15.98;
+    box(0, 2.25, z, 16, 4.5, 0.15, cream);
+    box(0, 3.2, z - side * 0.1, 16, 1.05, 0.09, green, cube, flat);
+    box(0, 2.64, z - side * 0.1, 16, 0.08, 0.09, "#ffbd16");
+  }
+  const front = new T.Group();
+  front.position.z = 15.8;
+  front.rotation.y = pi;
+  scene.add(front);
+  sign(front, 0, 3.2, 0, 4, 0.86, "BILLING  &  EXIT", green);
+  sign(scene, 0, 3.2, -13.38, 3.35, 0.91, "MR MART", green, "#ffffff", true);
+  sign(scene, -5.2, 3.2, -13.38, 3.1, 0.58, "DAIRY & EGGS", green);
+  sign(scene, 5.2, 3.2, -13.38, 3.1, 0.58, "OILS & GHEE", green);
+  const offers = products.filter((p) => p.listPrice > p.price && p.stock);
+  for (const x of [-7.27, -2.6, 2.6, 7.27]) {
+    shade(x, 0, 2.44, 19.5);
+    for (const side of [-1, 1]) {
+      const end = new T.Group();
+      end.position.set(x, 0, side * 8.99);
+      end.rotation.y = side < 0 ? pi : 0;
+      scene.add(end);
+      const f = batch(end, atlas, art);
+      f.box(0, 1.31, 0, 1.09, 2.62, 0.08, "#ebeadf");
+      f.box(0, 0.12, 0.17, 1.08, 0.24, 0.42, green);
+      f.box(0, 2.4, 0.065, 1.08, 0.46, 0.08, "#dc2626");
+      sign(end, 0, 2.41, 0.11, 1.04, 0.28, "LOW PRICES", "#dc2626");
+      for (let r = 0; r < 5; r++) {
+        const p =
+          offers[(Math.round((x + 8) * 2) + r + 5 * side + 10) % offers.length];
+        if (!p) continue;
+        const y = 0.24 + r * 0.39;
+        const center = new V(x, y + 0.18, side * 9.23);
+        displays.push({
+          p,
+          center,
+          bounds: new T.Box3().setFromCenterAndSize(
+            center,
+            new V(1.06, 0.375, 0.39),
+          ),
+          front: side,
+        });
+        f.box(0, y, 0.19, 1.08, 0.06, 0.42, "#fafafa");
+        for (let j = -2; j <= 2; j++)
+          f.pack(p.id, j * 0.201, y + 0.032, 0.23, 0.188, 0.31);
+        f.label(0, y, 0.41, 0.3, 0.08, p.id, true);
+      }
+      f.finish();
+    }
+  }
+  lanes.forEach((x, i) => {
+    // Hanging signs and front-facing category boards.
+    for (const z of [6.05, -6.05]) {
+      for (const s of [-0.82, 0.82])
+        box(x + s, 3.78, z, 0.016, 1, 0.016, steel);
+      box(x, 3.03, z, 2.42, 0.73, 0.08, green, cube, flat);
+      const tag = new T.Group();
+      tag.position.set(x, 3.03, z);
+      scene.add(tag);
+      if (z < 0) tag.rotation.y = pi;
+      sign(
+        tag,
+        0,
+        0.13,
+        0.05,
+        2.35,
+        0.38,
+        "AISLE  0" + (i + 1),
+        green,
+        "#ffdf50",
+      );
+      sign(
+        tag,
+        0,
+        -0.18,
+        0.05,
+        2.35,
+        0.23,
+        [
+          "Breakfast  •  Snacks",
+          "Bakery  •  Fresh produce",
+          "Staples  •  Cooking",
+        ][i],
+        green,
+      );
+
+      const reverse = tag.clone();
+      reverse.rotation.y += pi;
+      scene.add(reverse);
+    }
+    const a = x + 1.2;
+    shade(a, 14, 1.9, 3.5);
+    box(a, 0.46, 14, 0.97, 0.92, 2.42, green);
+    box(a, 0.93, 14, 1.07, 0.09, 2.5, steel);
+    box(a, 0.99, 13.68, 0.87, 0.035, 1.57, "#293437");
+    box(a, 1.2, 14.54, 0.08, 0.48, 0.08, steel);
+    box(a, 1.47, 14.54, 0.61, 0.38, 0.07, "#182322");
+    sign(front, -a, 1.47, 1.302, 0.55, 0.29, "MR MART", "#183533", "#86f5ac");
+    box(a + 0.39, 1.78, 14.92, 0.038, 1.68, 0.038, steel);
+    box(a + 0.39, 2.62, 14.92, 0.72, 0.52, 0.11, "#ffcc30");
+    sign(
+      front,
+      -a - 0.39,
+      2.62,
+      0.945,
+      0.7,
+      0.44,
+      "0" + (i + 1),
+      "#ffcc30",
+      "#174431",
     );
-    shade.rotation.x = -pi / 2;
-    shade.rotation.z = side > 0 ? pi : 0;
-    shade.position.set(side * 1.79, 0.002, 0);
-    scene.add(shade);
-  }
-  box(0, 1.2, 9.65, 3, 2.4, 0.07, "#30433d");
-  for (const x of [-0.71, 0.71]) {
-    box(x, 1.16, 9.6, 1.35, 2.25, 0.06, "#b2d7db");
-    box(x, 1.12, 9.55, 1.35, 0.18, 0.06, green);
-  }
+    sign(front, -a, 0.52, 3.02, 0.92, 0.25, "CHECKOUT", green);
+    box(x - 1, 1.22, 15.82, 2.38, 2.44, 0.08, "#455653");
+    for (const dx of [-0.58, 0.58]) {
+      box(x - 1 + dx, 1.2, 15.74, 1.12, 2.31, 0.07, "#b6d7db");
+      box(x - 1 + dx, 1.1, 15.68, 1.11, 0.13, 0.06, green);
+    }
+  });
   finish();
 }
 function trolley(camera) {
@@ -287,12 +400,12 @@ export function build(canvas, products, art, events) {
   const renderer = new T.WebGLRenderer({
     canvas,
     antialias: true,
-    powerPreference: "low-power",
+    powerPreference: "high-performance",
   });
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(66, 1, 0.035, 40);
   scene.background = new T.Color("#fbfaf3");
-  scene.fog = new T.FogExp2(0xf6fff6, 0.036);
+  scene.fog = new T.FogExp2(0xf6fff6, 0.018);
   const sky = new T.HemisphereLight(0xfffefa, 0xe2dbd0, 2.24);
   const lamp = new T.DirectionalLight(0xfff9eb, 1.01);
   lamp.position.set(3, 7, 2);
@@ -300,7 +413,8 @@ export function build(canvas, products, art, events) {
   fill.position.set(-4, 3, -1);
   scene.add(camera, sky, lamp, fill);
   const atlas = new T.MeshBasicMaterial({ map: texture(art.canvas) });
-  room(scene);
+  const displays = [];
+  room(scene, atlas, art, products, displays);
   const cart = trolley(camera),
     contents = new T.Group(),
     aisle = new T.Group();
@@ -320,16 +434,18 @@ export function build(canvas, products, art, events) {
     then = 0;
   const keys = new Set();
   camera.position.set(0, 1.51, 6.85);
-  function shelf(category, side, back) {
+  function shelf(category, side, back, lane) {
     const row = new T.Group(),
       end = side === 0;
     const step = end ? 0.485 : 1.12,
       width = step * 8;
-    if (end) row.position.z = -9.18;
+    if (end) row.position.z = -12.94;
     else {
       row.rotation.y = (-side * pi) / 2;
       row.position.set(2.06 * side, 0, ((back ? -1 : 1) * width) / 2);
     }
+    row.position.x += lanes[lane];
+    row.userData = { lane, end };
     aisle.add(row);
     const { box, pack, label, finish } = batch(row, atlas, art);
     box(0, 1.25, -0.48, width, 2.5, 0.08, "#dee0da");
@@ -429,35 +545,113 @@ export function build(canvas, products, art, events) {
       const center = new V(x, y + h * 0.55 + 0.03, 0.015).applyMatrix4(
         row.matrixWorld,
       );
-      slots.set(p.id, { p, bounds, center, side });
+      slots.set(p.id, { p, bounds, center, side, lane });
     });
     finish();
   }
   function load(index) {
     if (index === current) return;
-    clear(aisle);
-    slots.clear();
+
     current = index;
     events.aisle(index);
-    zones[index].forEach((c, i) =>
-      shelf(c, i === 4 ? 0 : i < 2 ? -1 : 1, i % 2 === 1),
-    );
+
+    dirty = true;
+  }
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let paused = null,
+    tour = null,
+    stride = 0,
+    speed = new V(),
+    bounce = 0;
+  function stop() {
+    paused = null;
+    if (tour) events.walking(false);
+    tour = null;
+  }
+  function guide(short = false) {
+    const start = current;
+    const path = route(T, start, short);
+    tour = { path, length: path.getLength(), distance: 0, short };
+    hover = null;
+    speed.set(0, 0, 0);
+    events.walking(true);
     dirty = true;
   }
   function reset() {
-    camera.position.set(0, 1.51, 6.85);
-    yaw = -0.14;
-    pitch = -0.125;
+    stop();
+    camera.position.set(lanes[current], 1.58, 12);
+    speed.set(0, 0, 0);
+    yaw = 0;
+    pitch = -0.105;
     hover = null;
     dirty = true;
   }
+  function step(dt) {
+    const pos = camera.position;
+    if (keys.size) stop();
+    if (tour) {
+      const { path, length, short } = tour;
+      tour.distance = Math.min(
+        length,
+        tour.distance + dt * (short ? 1.5 : 1.78),
+      );
+      const t = tour.distance / length;
+      const tangent = path.getTangentAt(t);
+      path.getPointAt(t, pos);
+      yaw =
+        Math.atan2(-tangent.x, -tangent.z) +
+        (reduced ? 0 : 0.14 * Math.sin(tour.distance * 0.59));
+      pitch = -0.105;
+      hover = null;
+      dirty = true;
+      if (t >= 1) {
+        stop();
+        if (short) {
+          const path = route(T, current);
+          paused = { path, length: path.getLength(), distance: 7, short: false };
+        }
+      }
+    } else if (keys.size || speed.lengthSq() > 0.0001) {
+      const axis = (a, b) => Number(keys.has(a)) - Number(keys.has(b));
+      yaw += axis("q", "e") * dt * 1.9;
+      pitch = clamp(pitch + axis("r", "f") * dt * 1.25, -1.08, 0.57);
+      const move = new V(axis("d", "a"), 0, axis("s", "w"))
+        .normalize()
+        .applyAxisAngle(new V(0, 1, 0), yaw);
+      speed.lerp(move.multiplyScalar(2.45), 1 - Math.exp(-dt * 11));
+      // Slide along the faces of fixtures. Cross through the two open ends only.
+      const x = clamp(pos.x + speed.x * dt, -7.07, 7.07),
+        z = clamp(pos.z + speed.z * dt, -12.03, 15.02);
+      if (free(x, pos.z)) pos.x = x;
+      if (free(pos.x, z)) pos.z = z;
+      hover = null;
+      dirty = true;
+    }
+    if (!dirty) return;
+    const next = nearest(pos.x);
+    if (current !== next) load(next);
+    const walking = tour ? 1 : Math.min(1, speed.length() / 2);
+    stride += dt * walking * 9.3;
+    bounce = reduced ? 0 : walking * 0.014 * Math.sin(stride);
+    pos.y = 1.58 + bounce;
+    cart.rotation.z = reduced ? 0 : 0.009 * walking * Math.sin(stride * 0.5);
+    events.billing(pos.z > 11.5 && Math.cos(yaw) < -0.4);
+    aisle.children.forEach((row) => {
+      row.visible =
+        row.userData.end ||
+        Math.abs(pos.z) > 8.6 ||
+        row.userData.lane === current;
+    });
+  }
   function locate(p) {
+    stop();
+    speed.set(0, 0, 0);
     load(zones.findIndex((zone) => zone.includes(p.category)));
     const { side, center } = slots.get(p.id);
     const dist = 1.48;
     camera.position.set(
       side ? center.x - side * dist : center.x,
-      1.51,
+      1.58,
       side ? center.z : center.z + dist,
     );
     yaw = (-side * pi) / 2;
@@ -477,8 +671,8 @@ export function build(canvas, products, art, events) {
     renderer.setPixelRatio(
       Math.min(
         devicePixelRatio,
-        1.6,
-        Math.sqrt(2400000 / (innerWidth * innerHeight)),
+        1.35,
+        Math.sqrt(1500000 / (innerWidth * innerHeight)),
       ),
     );
     renderer.setSize(innerWidth, innerHeight, false);
@@ -508,7 +702,7 @@ export function build(canvas, products, art, events) {
     dirty = true;
   }
   function fly(p, ids) {
-    const slot = slots.get(p.id);
+    const slot = pointed?.p === p ? pointed : slots.get(p.id);
     basket(ids.slice(0, -1));
     if (!slot || matchMedia("(prefers-reduced-motion: reduce)").matches)
       return basket(ids);
@@ -520,16 +714,28 @@ export function build(canvas, products, art, events) {
     finish();
     flight = { node, start, ids, time: performance.now() };
   }
+  let pointed;
   function hit(at) {
     ray.setFromCamera(at || { x: 0, y: 0 }, camera);
     let best,
       dist = 7;
-    for (const slot of slots.values()) {
+    pointed = null;
+    for (const slot of targets) {
+      if (slot.front && slot.front * camera.position.z < 9.12) continue;
+      if (
+        slot.side &&
+        (slot.lane !== current ||
+          slot.side * (camera.position.x - slot.center.x) > 0)
+      )
+        continue;
+      if (slot.side === 0 && camera.position.z > -8.95 && slot.lane !== current)
+        continue;
       if (ray.ray.intersectBox(slot.bounds, point)) {
         const d = camera.position.distanceTo(point);
         if (d < dist) {
           dist = d;
           best = slot.p;
+          pointed = slot;
         }
       }
     }
@@ -543,6 +749,7 @@ export function build(canvas, products, art, events) {
   }
   canvas.onpointerdown = (e) => {
     if (!e.isPrimary) return;
+    stop();
     canvas.setPointerCapture(e.pointerId);
     drag = { x: e.clientX, y: e.clientY, yaw, pitch, moved: false };
   };
@@ -583,22 +790,18 @@ export function build(canvas, products, art, events) {
   canvas.onpointerleave = () => {
     hover = null;
   };
+  let slowFrames = 0;
   function animate(now) {
+    if (tour || keys.size) {
+      slowFrames = now - then > 48 ? slowFrames + 1 : 0;
+      if (slowFrames >= 5 && renderer.getPixelRatio() > 0.68) {
+        renderer.setPixelRatio(Math.max(0.68, renderer.getPixelRatio() * 0.8));
+        slowFrames = 0;
+      }
+    }
     const dt = Math.min(0.07, (now - then) / 1000);
     then = now;
-    if (keys.size) {
-      const axis = (a, b) => Number(keys.has(a)) - Number(keys.has(b));
-      yaw += axis("q", "e") * dt * 1.9;
-      pitch = clamp(pitch + axis("r", "f") * dt * 1.25, -1.08, 0.57);
-      const move = new V(axis("d", "a"), 0, axis("s", "w"))
-        .normalize()
-        .applyAxisAngle(new V(0, 1, 0), yaw);
-      camera.position.addScaledVector(move, dt * 3.4);
-      camera.position.x = clamp(camera.position.x, -1.43, 1.43);
-      camera.position.z = clamp(camera.position.z, -8.55, 8.72);
-      hover = null;
-      dirty = true;
-    }
+    step(dt);
     if (flight) {
       const { node, start, ids, time } = flight,
         t = clamp((now - time) / 610, 0, 1);
@@ -623,7 +826,15 @@ export function build(canvas, products, art, events) {
     }
     requestAnimationFrame(animate);
   }
+  zones.forEach((zone, lane) =>
+    zone.forEach((c, i) =>
+      shelf(c, i === 4 ? 0 : i < 2 ? -1 : 1, i % 2 === 1, lane),
+    ),
+  );
+  const targets = [...slots.values(), ...displays];
   load(events.initial);
+  reset();
+  if (!reduced) guide(true);
   resize();
   addEventListener("resize", resize);
   animate(performance.now());
@@ -633,6 +844,18 @@ export function build(canvas, products, art, events) {
     fly,
     locate,
     reset,
+    stop,
+    toggle() {
+      if (tour) {
+        paused = tour;
+        tour = null;
+        events.walking(false);
+      } else if (paused) {
+        tour = paused;
+        paused = null;
+        events.walking(true);
+      } else guide();
+    },
     enter(index) {
       load(index);
       reset();
