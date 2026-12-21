@@ -69,7 +69,8 @@ await atomic(async () => {
   const markers = {
     mode: env.MODE,
     version: "1",
-    catalog: hash(JSON.stringify(seed)),
+    catalog: hash(JSON.stringify(seed.slice(0, 24))),
+    catalog250: hash(JSON.stringify(seed)),
     identity: demo ? "local" : hash(env.PHONE_KEY),
   };
   for (const [k, v] of Object.entries(markers)) {
@@ -890,6 +891,7 @@ const files = new Map(
   [
     "index.html",
     "app.js",
+    "pack.js",
     "styles.css",
     "mart.webp",
     "more.webp",
@@ -900,6 +902,31 @@ const files = new Map(
     "admin.css",
   ].map((name) => ["/" + name, read("public/" + name)]),
 );
+import categories from "./categories.json" with { type: "json" };
+const routes = new Map([
+  ["/shop", "All groceries"],
+  ["/offers", "Offers"],
+  ["/saved", "Saved items"],
+  ["/recipes", "Shop a recipe"],
+  ["/categories", "Departments"],
+]);
+categories.forEach((name, id) => routes.set("/category/" + id, name));
+seed.forEach(([name], id) => routes.set("/product/" + id, name));
+const layout = files.get("/index.html").toString();
+for (const [route, title] of routes) {
+  let html = layout
+    .replace("<body>", '<body data-page="' + route.split("/")[1] + '">')
+    .replace(/<title>.*?<\/title>/, "<title>" + title + " · MR MART</title>")
+    .replace(
+      /<section class="hero">[\s\S]*?<\/section>/,
+      '<section class="pageHead"><a href="/">MR MART</a> / <a href="/shop">Shop</a><h1>' +
+        title +
+        '</h1><div id="feature"></div></section>',
+    );
+  if (route !== "/recipes")
+    html = html.replace(/<section id="bundles">[\s\S]*?<\/section>/, "");
+  files.set(route, Buffer.from(html));
+}
 const server = createServer(async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   res.setHeader("X-Content-Type-Options", "nosniff");
@@ -926,7 +953,10 @@ const server = createServer(async (req, res) => {
     if (path === "/") path = "/index.html";
     if (path === "/admin") path = "/admin.html";
     check(req.method === "GET" && files.has(path), 404);
-    res.setHeader("Content-Type", mime[path.split(".").pop()]);
+    res.setHeader(
+      "Content-Type",
+      routes.has(path) ? mime.html : mime[path.split(".").pop()],
+    );
     res.end(files.get(path));
   } catch (e) {
     res.statusCode = e.http || (cache.ready() ? 500 : 503);

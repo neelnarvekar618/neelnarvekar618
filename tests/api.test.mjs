@@ -68,6 +68,29 @@ test("MR MART integration", async (t) => {
   });
   const staff = (await call("admin/login", { key })).cookie;
   const inventory = async () => (await call("store")).data.products;
+  await t.test(
+    "250 products, 15 departments and standalone pages",
+    async () => {
+      const list = await inventory();
+      assert.equal(list.length, 250);
+      assert.equal(new Set(list.map((x) => x.name)).size, 250);
+      assert.equal(new Set(list.map((x) => x.category)).size, 15);
+      for (const path of [
+        "shop?page=11",
+        "category/14",
+        "product/249",
+        "offers",
+        "saved",
+        "recipes",
+        "categories",
+      ]) {
+        const response = await fetch(origin + "/" + path);
+        assert.equal(response.status, 200);
+        assert.match(await response.text(), /class="pageHead"/);
+      }
+      assert.equal((await fetch(origin + "/product/250")).status, 404);
+    },
+  );
   const edit = { id: 0, revision: 0, stock: 1, price: 35 };
   await call("admin/stock", edit, staff);
   await call("admin/stock", edit, staff, 409);
@@ -78,7 +101,7 @@ test("MR MART integration", async (t) => {
     )
   )
     time += 1800000;
-  const items = Array(24).fill(0);
+  const items = Array(250).fill(0);
   items[0] = 1;
   const order = {
     time,

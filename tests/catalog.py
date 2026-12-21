@@ -1,0 +1,31 @@
+"""Check navigation across the catalog on a disposable demo."""
+import os
+from playwright.sync_api import sync_playwright
+with sync_playwright() as p:
+    b=p.chromium.launch(executable_path=os.getenv('CHROMIUM'))
+    for width in (360,1440):
+        a=b.new_page(viewport=dict(width=width,height=900))
+        a.set_default_timeout(10000)
+        a.goto("http://127.0.0.1:3000/shop")
+        a.wait_for_selector("article")
+        assert a.locator("article").count()==24
+        assert a.evaluate("document.body.scrollWidth<=innerWidth")
+        a.click('#pages a:text-is("11")')
+        a.wait_for_selector('a[href="/product/249"]')
+        assert a.locator("article").count()==10
+        a.click('a[href="/product/249"]')
+        a.wait_for_selector('#feature .add')
+        assert "Fox Nuts" in a.title()
+        a.click('#feature .add')
+        a.click('nav a[href="/categories"]')
+        a.wait_for_selector(".tile")
+        assert a.locator(".tile").count()==15
+        assert a.evaluate("document.body.scrollWidth<=innerWidth")
+        a.click('.tile:text("Nuts & seeds")')
+        a.wait_for_selector("article")
+        assert a.locator("article").count()==15
+        a.click('header .basket')
+        assert 'Fox Nuts' in a.inner_text('dialog')
+        print(width,"catalog passed")
+        a.close()
+    b.close()

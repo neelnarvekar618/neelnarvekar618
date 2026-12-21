@@ -19,7 +19,7 @@ with sync_playwright() as p:
         page.fill("#areaPin","400706")
         page.click(".storeCard button:last-child")
         page.wait_for_selector("dialog",state="hidden")
-        page.fill("#q","milk")
+        page.fill("#q","fresh milk")
         page.click("article .add")
         page.click("header .basket")
         assert "₹105" in page.inner_text("dialog")

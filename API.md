@@ -38,7 +38,7 @@ const payload = {
 }
 ```
 
-A basket must contain all 24 indexed quantities, each from 0 to 99, with at least one positive. Methods upi and card are restricted to demo mode. The server checks totals and reduces stock in one immediate transaction. Retrying the same request and details returns the existing order. On a network failure check My pickups before creating a new request.
+A basket must contain all 250 indexed quantities, each from 0 to 99, with at least one positive. Methods upi and card are restricted to demo mode. The server checks totals and reduces stock in one immediate transaction. Retrying the same request and details returns the existing order. On a network failure check My orders before creating a new request.
 
 Pickup times start every half hour from 09:00 through 20:30 IST. The minimum lead time is 30 minutes and the window is less than 48 hours. Each slot admits 20 noncancelled orders. The server verifies availability at submission.
 

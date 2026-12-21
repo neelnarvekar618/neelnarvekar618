@@ -7,7 +7,7 @@
   <meta name="robots" content="noindex" /><meta
     name="theme-color"
     content="#005437"
-  /><link rel="stylesheet" href="styles.css" />
+  /><link rel="stylesheet" href="/styles.css" />
   <body>
     <div class="bar row">
       <i data-i="store"></i>Demo store &nbsp; • &nbsp; Pickup & delivery
@@ -50,11 +50,7 @@
     </header>
     <main>
       <nav>
-        <button onclick="home()">Home</button
-        ><button onclick="filter('All')">Shop all</button
-        ><button onclick="filter('Deals')">Offers</button
-        ><button onclick="orders()">My orders</button
-        ><button onclick="help()">Help</button>
+        <a href="/">Home</a><a href="/shop">Shop all</a><a href="/categories">Categories</a><a href="/offers">Offers</a><a href="/recipes">Recipes</a><a href="/saved">Saved</a><button onclick="orders()">My orders</button><button onclick="help()">Help</button>
       </nav>
       <section class="hero">
         <div class="tag"><i data-i="store"></i> PICKUP & DELIVERY</div>
@@ -74,7 +70,7 @@
       </section>
       <div class="row between heading">
         <h2>Shop by category</h2>
-        <button onclick="filter('All')">View all <i data-i="arrow"></i></button>
+        <button onclick="location.assign('/categories')">View all <i data-i="arrow"></i></button>
       </div>
       <div class="cats" id="cats"></div>
       <section id="shop">
@@ -84,14 +80,14 @@
         </div>
         <div class="row between controls">
           <span id="matches" aria-live="polite"></span
-          ><select aria-label="Sort products" id="sort" onchange="render()">
+          ><select aria-label="Sort products" id="sort" onchange="page=1;render()">
             <option value="">Featured</option>
             <option value="asc">Price low to high</option>
             <option value="desc">Price high to low</option>
             <option value="save">Biggest saving</option>
           </select>
         </div>
-        <div id="grid" class="grid"></div>
+        <div id="grid" class="grid"></div><div id="pages"></div>
       </section>
       <section id="bundles">
         <div class="heading">
@@ -124,6 +120,6 @@
     </main>
     <div class="floating" id="float"></div>
     <dialog id="modal" aria-labelledby="mt"></dialog>
-    <script src="app.js"></script>
+    <script src="/pack.js"></script><script src="/app.js"></script>
   </body>
 </html>

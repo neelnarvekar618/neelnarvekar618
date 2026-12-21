@@ -21,7 +21,23 @@ document
 const $ = (x) => document.getElementById(x),
   q = $("q"),
   m = $("modal"),
-  C = ["Vegetables", "Fruits", "Dairy & eggs", "Bakery", "Staples"],
+  C = [
+    "Vegetables",
+    "Fruits",
+    "Dairy & eggs",
+    "Bakery",
+    "Staples",
+    "Spices",
+    "Oil & ghee",
+    "Snacks",
+    "Drinks",
+    "Breakfast",
+    "Tea & coffee",
+    "Biscuits",
+    "Ready meals",
+    "Essentials",
+    "Nuts & seeds",
+  ],
   P = [];
 const notes = [
   "Slice for salads or cook down into a rich gravy.",
@@ -49,9 +65,28 @@ const notes = [
   "Blend into a creamy gravy. Contains tree nuts.",
   "Stir into pulao or pair with paneer.",
 ];
+const route = location.pathname,
+  productId = route.startsWith("/product/")
+    ? Number(route.split("/")[2])
+    : null;
+const params = new URLSearchParams(location.search);
+let page = Math.max(1, parseInt(params.get("page")) || 1);
+q.value = params.get("q") || "";
+$("sort").value = params.get("sort") || "";
+document.querySelectorAll("nav a").forEach((a) => {
+  if (a.pathname === route) a.setAttribute("aria-current", "page");
+});
 let cart = {},
   saved = [],
-  cat = "All",
+  cat = q.value
+    ? "All"
+    : route === "/offers"
+      ? "Deals"
+      : route === "/saved"
+        ? "Saved"
+        : route.startsWith("/category/")
+          ? C[Number(route.split("/")[2])]
+          : "All",
   sum = 0,
   n = 0,
   slot = "";
@@ -66,6 +101,7 @@ try {
     [cart, saved] = parsed;
 } catch {}
 function pic(i) {
+  if (i >= 24) return pack(P[i][0], P[i][4], i, "pic");
   if (i >= 8)
     return (
       '<div class="pic extra" style="background-position:' +
@@ -122,19 +158,21 @@ function render() {
       "</span></button>"
     : "";
   $("fav").className = saved.length ? "on" : "";
-  $("cats").innerHTML = C.map(
-    (c, i) =>
-      '<button class="tile ' +
-      (cat === c ? "active" : "") +
-      '" style="background:' +
-      ["#e6f4db", "#ffe6dc", "#e1f2fb", "#fff0ce", "#f0e8fb"][i] +
-      '" onclick="filter(C[' +
-      i +
-      '])">' +
-      c +
-      pic([4, 5, 2, 3, 6][i]) +
-      "</button>",
-  ).join("");
+  $("cats").innerHTML = C.slice(0, route === "/" ? 5 : C.length)
+    .map(
+      (c, i) =>
+        '<button class="tile ' +
+        (cat === c ? "active" : "") +
+        '" style="background:' +
+        ["#e6f4db", "#ffe6dc", "#e1f2fb", "#fff0ce", "#f0e8fb"][i % 5] +
+        '" onclick="filter(C[' +
+        i +
+        '])">' +
+        c +
+        pic([4, 5, 2, 3, 6][i] ?? P.findIndex((p) => p[4] === i)) +
+        "</button>",
+    )
+    .join("");
   $("title").textContent = q.value
     ? "Search results"
     : cat === "All"
@@ -149,22 +187,59 @@ function render() {
       $("sort").value
     ] || 0;
   ids.sort((a, b) => rank(a) - rank(b));
+  const size = route === "/" && !q.value ? 12 : 24;
+  ids = ids.filter((i) => {
+    const [name, , , old, c] = P[i];
+    return (
+      (cat === "All" ||
+        (cat === "Deals" && old) ||
+        cat === C[c] ||
+        (cat === "Saved" && saved.includes(i))) &&
+      (name + " " + C[c]).toLowerCase().includes(q.value.trim().toLowerCase())
+    );
+  });
+  const pages = Math.ceil(ids.length / size);
+  page = Math.min(page, pages || 1);
+  const href = (n) => {
+    const u = new URL(location.href);
+    u.search = "";
+    u.searchParams.set("page", n);
+    if (q.value) u.searchParams.set("q", q.value);
+    if ($("sort").value) u.searchParams.set("sort", $("sort").value);
+    return u.pathname + u.search;
+  };
+  const featured = route === "/" && !q.value;
+  $("pages").replaceChildren();
+  if (featured)
+    $("pages").innerHTML =
+      '<a class=pill href="/shop">Shop all ' + P.length + " products →</a>";
+  else if (pages > 1)
+    for (const n of [...new Set([1, page - 1, page, page + 1, pages])].filter(
+      (n) => n > 0 && n <= pages,
+    )) {
+      const a = document.createElement("a");
+      a.href = href(n) + "#shop";
+      a.textContent = n;
+      if (page === n) a.setAttribute("aria-current", "page");
+      $("pages").append(a);
+    }
+  if (route !== "/" && !q.value)
+    $("title").textContent =
+      productId !== null
+        ? "More groceries"
+        : cat === "All"
+          ? "All groceries"
+          : cat;
+  if (productId !== null) {
+    const [name, unit, price, old, c] = P[productId];
+    $("feature").innerHTML =
+      `<div>${pic(productId)}</div><div><a href="/category/${c}">${C[c]}</a><p>${unit} · ${stock[productId]} available at ${shop.name}</p><strong>₹${price}</strong> ${old ? "<s>₹" + old + "</s>" : ""}<p>${notes[productId] || "Check the pack for ingredients, allergens and storage instructions."}</p>${step(productId)} <button class=pill onclick="basket()">View basket · ₹${sum}</button></div>`;
+  }
   $("grid").innerHTML =
     ids
+      .slice((page - 1) * size, page * size)
       .map((i) => {
         const [name, unit, price, old, c] = P[i];
-        if (
-          !(
-            cat === "All" ||
-            (cat === "Deals" && old) ||
-            cat === C[c] ||
-            (cat === "Saved" && saved.includes(i))
-          ) ||
-          !(name + " " + C[c])
-            .toLowerCase()
-            .includes(q.value.trim().toLowerCase())
-        )
-          return "";
         return (
           "<article>" +
           (old
@@ -183,13 +258,13 @@ function render() {
           ')">' +
           icon("heart") +
           "</button>" +
-          '<button class=detail onclick="detail(' +
+          '<a class=detail href="/product/' +
           i +
-          ')">' +
+          '">' +
           pic(i) +
           "<h3>" +
           name +
-          "</h3></button><small>" +
+          "</h3></a><small>" +
           unit +
           '</small><div class="row between"><strong>₹' +
           price +
@@ -206,7 +281,7 @@ function render() {
         : "No groceries matched your search.") +
       "<button class=pill onclick=\"filter('All')\">Browse all</button></div>";
   $("matches").textContent =
-    $("grid").querySelectorAll("article").length + " products";
+    (featured ? "12 of " : "") + ids.length + " products";
   document.body.classList.toggle("searching", !!q.value);
   try {
     localStorage.mrmartVashi = JSON.stringify([cart, saved]);
@@ -230,19 +305,24 @@ function jump() {
   $("shop").scrollIntoView({ behavior: "smooth" });
 }
 function filter(c) {
+  if (c === "All") return location.assign("/shop");
+  if (c === "Saved") return location.assign("/saved");
+  if (C.includes(c)) return location.assign("/category/" + C.indexOf(c));
+
   q.value = "";
   cat = c;
   render();
   jump();
 }
 q.oninput = () => {
+  page = 1;
   cat = "All";
   render();
   window.scrollTo(0, 0);
 };
 q.onkeydown = (e) => {
   if (e.key === "Enter") {
-    q.blur();
+    return location.assign("/shop?q=" + encodeURIComponent(q.value));
     jump();
   }
 };
@@ -423,15 +503,16 @@ async function refresh(id = shop?.id || "vashi", mode = deliver) {
   gatewayEnabled = data.gateway;
   document.querySelector(".place div").innerHTML =
     "<small>" + (deliver ? "Delivery" : "Pick up at") + "</small>" + shop.name;
-  document.querySelector(".hero h1").innerHTML = deliver
-    ? "Shop online.<br>Get it delivered."
-    : "Shop online.<br>Pick up in store.";
-  document.querySelector(".hero p").textContent = deliver
-    ? "Delivery to " + shop.pin + " from " + shop.name + " · ₹" + shop.fee
-    : "Free pickup at " +
-      shop.name +
-      " or delivery to your door. Choose a store and time.";
-
+  if (document.querySelector(".hero")) {
+    document.querySelector(".hero h1").innerHTML = deliver
+      ? "Shop online.<br>Get it delivered."
+      : "Shop online.<br>Pick up in store.";
+    document.querySelector(".hero p").textContent = deliver
+      ? "Delivery to " + shop.pin + " from " + shop.name + " · ₹" + shop.fee
+      : "Free pickup at " +
+        shop.name +
+        " or delivery to your door. Choose a store and time.";
+  }
   demo = data.demo;
   signedIn = data.logged;
   stock = data.products.map((p) => p.stock);
@@ -446,7 +527,7 @@ async function refresh(id = shop?.id || "vashi", mode = deliver) {
   }
   $("account").textContent = signedIn ? "Log out" : "Log in";
   render();
-  recipes();
+  if ($("kits")) recipes();
 }
 async function signOut() {
   try {
@@ -866,7 +947,7 @@ function detail(i) {
       " · " +
       unit +
       "</small><p>" +
-      notes[i] +
+      (notes[i] || C[c]) +
       '</p><div class="row between"><strong>₹' +
       price +
       (old ? " <s>₹" + old + "</s>" : "") +

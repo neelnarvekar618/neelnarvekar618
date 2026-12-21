@@ -110,7 +110,7 @@ test("Branch checkout and test gateway", { timeout: 25000 }, async (t) => {
     pin: "400706",
     amount: 79,
     method: "store",
-    items: [1, ...Array(23).fill(0)],
+    items: [1, ...Array(249).fill(0)],
   };
   await t.test("Delivery PIN, server fees and driver handover", async () => {
     await call("orders", { ...body, pin: "400703" }, alice, 400);
@@ -135,6 +135,26 @@ test("Branch checkout and test gateway", { timeout: 25000 }, async (t) => {
       (await call("orders", undefined, alice)).data[0].status,
       "Delivered",
     );
+  });
+  await t.test("Last SKU reserves and restores stock at Nerul", async () => {
+    const readLast = async () =>
+      (await call("store?branch=nerul")).data.products.at(-1);
+    const last = await readLast();
+    const { code } = (
+      await call(
+        "orders",
+        {
+          ...body,
+          request: randomUUID(),
+          amount: last.price + 39,
+          items: [...Array(249).fill(0), 1],
+        },
+        alice,
+      )
+    ).data;
+    assert.equal((await readLast()).stock, last.stock - 1);
+    await call("orders/change", { code, status: "Cancelled" }, alice);
+    assert.equal((await readLast()).stock, last.stock);
   });
   const sign = (k, x) => createHmac("sha256", k).update(x).digest("hex");
   const prepare = async () => {

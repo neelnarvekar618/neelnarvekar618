@@ -35,3 +35,9 @@ The customer starts a test payment for an owned order. The server creates the IN
 - With a disposable demo on port 3000 and the same ADMIN_KEY exported, run python test.py, python tests/admin.py and python tests/delivery.py with Playwright and Chromium installed. CHROMIUM can specify the executable.
 - Before accepting public orders verify actual branch information, PIN coverage, store hours, catalog, staff identity and delivery handover procedures. Test real SMS delivery, provider sandbox payments, webhook retries, cancellation and refunds. Configure retention and purge for addresses, monitoring, backup restoration, alerts, and incident handling. Establish a verified live payment integration separately.
 - Capacity remains unverified. Run concurrent mixed checkout, branch, stock and cancellation workloads against provisioned staging with an agreed peak and latency target. A million session keys alone do not measure shopper capacity. The dashboard displays up to 200 orders per branch. Test queue pagination needs and failover before expanding.
+
+## Multi-page catalog
+
+The demo includes 250 unique grocery items in 15 departments. The 226 additions use illustrative MR MART packs with sample prices and units. Check product data, labels and imagery against actual inventory before sale. Existing product IDs stay fixed. The server verifies the original catalog prefix, then records a separate fingerprint for the expanded list. Restart the service after upgrading and reload old browser tabs to use the extended order format.
+
+Open /shop for 24 items per page, /shop?page=11 for the final ten, /categories for departments, /offers for discounts, /recipes for bundles and /saved for favourites. Each category and product gets a direct URL. The basket, branch and favourites follow the browser between pages. Run tests/catalog.py on the disposable preview to check page navigation and the final SKU.
