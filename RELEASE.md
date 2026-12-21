@@ -38,9 +38,9 @@ The customer starts a test payment for an owned order. The server creates the IN
 
 ## Multi-page catalog
 
-The demo includes 600 unique grocery items in 15 departments. The 576 additions use illustrative MR MART packs with sample prices and units. Check product data, labels and imagery against actual inventory before sale. Existing product IDs stay fixed. The server verifies the original catalog prefix, then records a separate fingerprint for the expanded list. Restart the service after upgrading and reload old browser tabs to use the extended order format.
+The demo includes 4,600 SKUs across 35 departments. The first 600 come from catalog.json. The additional 4,000 in assortment.mjs cover 800 product lines with five package, size or colour options per line. These are illustrative MR MART products with sample prices and quantities. No branch stock or prices have been imported from another retailer. Keep range and variant order stable to preserve existing order lines. Check product data, labels and imagery against actual inventory before sale. Existing product IDs stay fixed. The server verifies the original catalog prefix, then records a separate fingerprint for the expanded list. Restart the service after upgrading and reload old browser tabs to use the extended order format.
 
-Open /shop for 24 items per page, /shop?page=25 for the final 24, /categories for departments, /offers for discounts, /recipes for bundles and /saved for favourites. Each category and product gets a direct URL. The basket, branch and favourites follow the browser between pages. Run tests/catalog.py on the disposable preview to check page navigation and the final SKU.
+Open /shop for 24 items per page, /shop?page=192 for the final 16, /categories for departments, /offers for discounts, /recipes for bundles and /saved for favourites. Each category and product gets a direct URL. The basket, branch and favourites follow the browser between pages. Run tests/catalog.py on the disposable preview to check page navigation and the final SKU.
 
 ## Weekly market web app
 
@@ -58,13 +58,13 @@ For a disposable local demo at http://127.0.0.1:3000, run `python tests/market.p
 
 ## Roam from the customer homepage
 
-The customer URL stays at / during the walk and checkout. Choose Roam the store from the hero or navigation, or select one of the three numbered entrances below the hero. Switch aisles with 01–03 or use Find for every department. Exit restores the homepage basket. Review & checkout opens the regular basket and login on the parent page. The separate /3d shortcut remains available.
+Admin inventory pages contain up to 50 rows. Search and filtering run over all inventory records, and CSV export includes all filtered rows. The customer URL stays at / during the walk and checkout. Choose Roam the store from the hero or navigation, or select one of the three numbered entrances below the hero. Switch aisles with 01–03 or use Find for every department. Exit restores the homepage basket. Review & checkout opens the regular basket and login on the parent page. The separate /3d shortcut remains available.
 
 Only /roam is frameable by this same origin. The parent checks the child window and origin before accepting exit, list or checkout actions. The child does not submit payment or order data to the parent. Run `python tests/roam.py` against a local disposable demo to check aisle switching, search and same-URL checkout.
 
 ## Continuous walkthrough
 
-All 600 SKUs occupy a shared MR MART floor. Walk across the front or back of the shelving to change aisles. Entry includes a brief automatic approach unless the device requests reduced motion. Auto walk starts the guided route. Pause walk holds the current position. Dragging, using manual movement, opening Find or picking a product returns control to the shopper. Turn toward the entrance near the numbered billing counters for the basket shortcut. The layout is illustrative and does not reproduce an actual branch floor plan.
+The default 600 SKUs occupy a shared MR MART floor. In Find, search all 4,600 SKUs or select a department. Locate swaps 40 items at a time into the rear right shelf in aisle 02 for extended ranges. Locating a Nuts & seeds item restores its original shelf. Cart quantities and the separate picking animation use independent labels to survive shelf changes. Walk across the front or back of the shelving to change aisles. Entry includes a brief automatic approach unless the device requests reduced motion. Auto walk starts the guided route. Pause walk holds the current position. Dragging, using manual movement, opening Find or picking a product returns control to the shopper. Turn toward the entrance near the numbered billing counters for the basket shortcut. The layout is illustrative and does not reproduce an actual branch floor plan.
 
 Run `npm test` to sample all three tour paths and check shelf and counter clearances. Run `python tests/roam.py` on the disposable preview for the guided controls and shared checkout.
 

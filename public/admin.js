@@ -29,6 +29,16 @@ function reset() {
 function error(e) {
   $("notice").textContent = e.message;
 }
+let stockPage = 0,
+  previousFilter = "";
+$("prevStock").onclick = () => {
+  stockPage--;
+  draw();
+};
+$("nextStock").onclick = () => {
+  stockPage++;
+  draw();
+};
 let revision = 0;
 $("branch").onchange = () => load($("branch").value).catch(error);
 async function load(branch = data?.branch) {
@@ -78,6 +88,7 @@ function draw() {
     .forEach((b) => b.classList.toggle("active", b.dataset.view === view));
   let rows = [];
   $("tools").hidden = view !== "inventory";
+  $("stockPages").hidden = true;
   if (view === "inventory") {
     const list = filtered();
     $("summary").textContent =
@@ -87,10 +98,27 @@ function draw() {
       " packs · ₹" +
       list.reduce((s, p) => s + p.stock * p.price, 0).toLocaleString("en-IN") +
       " retail value";
-    rows = list.map(
-      (p) =>
-        `<article class="product">${p.id >= 24 ? pack(p.name, p.category, p.id, "thumb") : `<div class="thumb" aria-hidden="true" style="background-image:url(${p.id < 8 ? "mart" : "more"}.webp);background-position:${((p.id % 4) * 100) / 3}% ${((p.id < 8 ? Math.floor(p.id / 4) + 2 : Math.floor((p.id - 8) / 4)) * 100) / 3}%"></div>`}<div><small>SKU ${sku(p.id)}</small><p><b>${p.name}</b> · ${p.unit}</p><span class="badge ${p.stock === 0 ? "out" : p.stock <= 5 ? "low" : ""}">${p.stock === 0 ? "Sold out" : p.stock <= 5 ? "Low stock" : "In stock"}</span></div><label>Price ₹<input aria-label="Price for ${p.name}" type=number min=1 max=100000 value="${p.price}"></label><label>Available<input aria-label="Stock for ${p.name}" type=number min=0 max=100000 value="${p.stock}"></label><button data-item="${p.id}">Save</button><button class="receive" data-receive="${p.id}">+ Receive</button></article>`,
-    );
+    const filter = JSON.stringify([
+      data.branch,
+      $("search").value,
+      $("category").value,
+      $("stockFilter").value,
+    ]);
+    if (filter !== previousFilter) stockPage = 0;
+    previousFilter = filter;
+    const last = Math.max(0, Math.ceil(list.length / 50) - 1);
+    stockPage = Math.max(0, Math.min(stockPage, last));
+    $("stockPages").hidden = !last;
+    $("prevStock").disabled = stockPage === 0;
+    $("nextStock").disabled = stockPage === last;
+    $("stockPage").textContent =
+      "Page " + (stockPage + 1) + " of " + (last + 1);
+    rows = list
+      .slice(stockPage * 50, stockPage * 50 + 50)
+      .map(
+        (p) =>
+          `<article class="product">${p.id >= 24 ? pack(p.name, p.category, p.id, "thumb") : `<div class="thumb" aria-hidden="true" style="background-image:url(${p.id < 8 ? "mart" : "more"}.webp);background-position:${((p.id % 4) * 100) / 3}% ${((p.id < 8 ? Math.floor(p.id / 4) + 2 : Math.floor((p.id - 8) / 4)) * 100) / 3}%"></div>`}<div><small>SKU ${sku(p.id)}</small><p><b>${p.name}</b> · ${p.unit}</p><span class="badge ${p.stock === 0 ? "out" : p.stock <= 5 ? "low" : ""}">${p.stock === 0 ? "Sold out" : p.stock <= 5 ? "Low stock" : "In stock"}</span></div><label>Price ₹<input aria-label="Price for ${p.name}" type=number min=1 max=100000 value="${p.price}"></label><label>Available<input aria-label="Stock for ${p.name}" type=number min=0 max=100000 value="${p.stock}"></label><button data-item="${p.id}">Save</button><button class="receive" data-receive="${p.id}">+ Receive</button></article>`,
+      );
   }
   if (view === "activity") {
     rows = events.map((e) => {

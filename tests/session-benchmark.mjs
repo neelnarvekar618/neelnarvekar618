@@ -55,7 +55,7 @@ await Promise.all(
           headers: { cookie: "mart_user=" + hash("visitor" + i * 97) },
         });
         const json = await r.json();
-        if (!r.ok || !json.logged || json.products.length !== 600) errors++;
+        if (!r.ok || !json.logged || json.products.length !== 4600) errors++;
       } catch {
         errors++;
       }

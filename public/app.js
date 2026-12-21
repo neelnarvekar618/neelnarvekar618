@@ -46,6 +46,26 @@ const $ = (x) => document.getElementById(x),
     "Ready meals",
     "Essentials",
     "Nuts & seeds",
+    "Rice & grains",
+    "Pulses & beans",
+    "Flours & baking",
+    "Masala & seasoning",
+    "Namkeen & chips",
+    "Chocolate & sweets",
+    "Cereals & mixes",
+    "Juice & refreshers",
+    "Pickles & sauces",
+    "Frozen foods",
+    "Laundry & cleaning",
+    "Hair care",
+    "Bath & body",
+    "Personal hygiene",
+    "Kitchenware",
+    "Storage & utility",
+    "Stationery",
+    "Bed & bath linen",
+    "Clothing",
+    "Dry fruit & seeds",
   ],
   P = [];
 const notes = [
@@ -227,14 +247,14 @@ function render() {
   if (route !== "/" && !q.value)
     $("title").textContent =
       productId !== null
-        ? "More groceries"
+        ? "More products"
         : cat === "All"
-          ? "All groceries"
+          ? "All products"
           : cat;
   if (productId !== null) {
     const [name, unit, price, old, c] = P[productId];
     $("feature").innerHTML =
-      `<div>${pic(productId)}</div><div><a href="/category/${c}">${C[c]}</a><p>${unit} · ${stock[productId]} available at ${shop.name}</p><strong>₹${price}</strong> ${old ? "<s>₹" + old + "</s>" : ""}<p>${notes[productId] || "Check the pack for ingredients, allergens and storage instructions."}</p>${step(productId)} <button class=pill onclick="basket()">View basket · ₹${sum}</button></div>`;
+      `<div>${pic(productId)}</div><div><a href="/category/${c}">${C[c]}</a><p>${unit} · ${stock[productId]} available at ${shop.name}</p><strong>₹${price}</strong> ${old ? "<s>₹" + old + "</s>" : ""}<p>${notes[productId] || "Check the product label for specifications and care instructions."}</p>${step(productId)} <button class=pill onclick="basket()">View basket · ₹${sum}</button></div>`;
   }
   $("grid").innerHTML =
     ids
@@ -281,7 +301,7 @@ function render() {
     "<div class=empty>" +
       (cat === "Saved"
         ? "Tap a heart to save a grocery item."
-        : "No groceries matched your search.") +
+        : "No products matched your search.") +
       "<button class=pill onclick=\"filter('All')\">Browse all</button></div>";
   if (route === "/" && !q.value) {
     $("title").textContent = "Market picks";

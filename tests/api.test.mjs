@@ -69,20 +69,27 @@ test("MR MART integration", async (t) => {
   const staff = (await call("admin/login", { key })).cookie;
   const inventory = async () => (await call("store")).data.products;
   await t.test(
-    "600 products, 15 departments and standalone pages",
+    "4600 products, 35 departments and standalone pages",
     async () => {
       for (const path of ["/", "/admin", "/3d", "/roam?zone=1"]) {
         const page = await fetch(origin + path);
         assert.equal(page.status, 200);
         const expected = path.startsWith("/roam") ? "self" : "none";
-        assert.ok(page.headers.get("content-security-policy").includes("frame-ancestors '" + expected + "'"));
+        assert.ok(
+          page.headers
+            .get("content-security-policy")
+            .includes("frame-ancestors '" + expected + "'"),
+        );
         const html = await page.text();
         if (path === "/") assert.match(html, /id="walkRows"/);
       }
       const list = await inventory();
-      assert.equal(list.length, 600);
-      for (let category = 0; category < 15; category++) {
-        assert.equal(list.filter((p) => p.category === category).length, 40);
+      assert.equal(list.length, 4600);
+      for (let category = 0; category < 35; category++) {
+        assert.equal(
+          list.filter((p) => p.category === category).length,
+          category < 15 ? 40 : 200,
+        );
       }
       for (const asset of [
         "3d",
@@ -106,12 +113,12 @@ test("MR MART integration", async (t) => {
         );
         await response.arrayBuffer();
       }
-      assert.equal(new Set(list.map((x) => x.name)).size, 600);
-      assert.equal(new Set(list.map((x) => x.category)).size, 15);
+      assert.equal(new Set(list.map((x) => x.name)).size, 4600);
+      assert.equal(new Set(list.map((x) => x.category)).size, 35);
       for (const path of [
-        "shop?page=25",
+        "shop?page=192",
         "category/14",
-        "product/599",
+        "product/4599",
         "offers",
         "saved",
         "recipes",
@@ -121,7 +128,7 @@ test("MR MART integration", async (t) => {
         assert.equal(response.status, 200);
         assert.match(await response.text(), /class="pageHead"/);
       }
-      assert.equal((await fetch(origin + "/product/600")).status, 404);
+      assert.equal((await fetch(origin + "/product/4600")).status, 404);
     },
   );
   const edit = { id: 0, revision: 0, stock: 1, price: 35 };
@@ -134,7 +141,7 @@ test("MR MART integration", async (t) => {
     )
   )
     time += 1800000;
-  const items = Array(600).fill(0);
+  const items = Array(4600).fill(0);
   items[0] = 1;
   const order = {
     time,

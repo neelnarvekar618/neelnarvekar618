@@ -209,6 +209,11 @@ function find() {
         },
         "group",
       );
+      element(
+        results,
+        "p",
+        "Choose a department, then Locate to bring a product to its shelf. Extended ranges appear in aisle 02.",
+      );
       names.forEach((name, i) => {
         const b = button(results, name, () => render(i), "group");
         element(
@@ -227,10 +232,26 @@ function find() {
       );
       if (!list.length)
         element(results, "p", "No matches. Try another product name.");
-      for (const p of list) {
-        const row = line(results, p);
-        button(row, "Locate", () => locate(p));
+      let cursor = 0;
+      function more() {
+        for (const p of list.slice(cursor, cursor + 40)) {
+          const row = line(results, p);
+          button(row, "Locate", () => locate(p));
+        }
+        cursor += 40;
+        if (cursor < list.length) {
+          const next = button(
+            results,
+            "Show more · " + (list.length - cursor) + " left",
+            () => {
+              next.remove();
+              more();
+            },
+            "group",
+          );
+        }
       }
+      more();
     }
     results.scrollTop = 0;
   }
@@ -325,7 +346,9 @@ async function start() {
   canvas.addEventListener("webglcontextlost", () =>
     fail("3D paused. Reload to resume."),
   );
-  art = labels(products);
+  art = labels(products.slice(0, 600));
+  const thumb = art.thumb;
+  art.thumb = (id) => (id < 600 ? thumb(id) : labels([products[id]]).thumb(id));
   const buttons = Array.from(document.querySelectorAll("#zones button"));
   buttons.forEach((b, i) => {
     b.title = zones[i].map((c) => names[c]).join(", ");

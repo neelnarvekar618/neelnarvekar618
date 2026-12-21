@@ -15,6 +15,17 @@ const groups = [
 const group = params.has("group") ? Number(params.get("group")) : -1;
 function belongs(i, g) {
   const [name, , , , c] = P[i];
+  if (
+    (g === 2 && c === 15) ||
+    (g === 3 && c === 17) ||
+    (g === 4 && c === 16) ||
+    (g === 6 && c === 18) ||
+    (g === 7 && c === 19) ||
+    (g === 8 && c === 22) ||
+    (g === 10 && c === 21) ||
+    (g === 11 && c === 34)
+  )
+    return true;
   if (!groups[g]?.slice(1).includes(c)) return false;
   if (g === 3) return /flour|atta|besan|maida/i.test(name);
   if (g === 4) return /dal|chana|peas|moong|rajma/i.test(name);
@@ -28,11 +39,13 @@ function departments() {
     if (a.pathname === route) a.setAttribute("aria-current", "page");
   });
   const aisles =
-    route === "/categories" ? C.map((_, i) => i) : [0, 1, 2, 3, 4, 5, 7, 8];
+    route === "/categories"
+      ? C.map((_, i) => i)
+      : [0, 1, 2, 3, 4, 5, 7, 8, 15, 24, 25, 27, 29, 31, 32, 33];
   $("cats").innerHTML = aisles
     .map(
       (i) =>
-        `<a class="tile" href="/category/${i}" style="--tint:${["#def2cd", "#ffe2d2", "#daedf8", "#ffedc3", "#ede5fa", "#ffe6bf", "#fbebbe", "#fae1d9", "#d9f1ec"][i] || "#f5eedb"}">${pic([4, 5, 2, 3, 6][i] ?? P.findIndex((p) => p[4] === i))}<span>${C[i]}</span></a>`,
+        `<a class="tile" href="/category/${i}" style="--tint:${["#def2cd", "#ffe2d2", "#daedf8", "#ffedc3", "#ede5fa", "#ffe6bf", "#fbebbe", "#fae1d9", "#d9f1ec"][i % 9] || "#f5eedb"}">${pic([4, 5, 2, 3, 6][i] ?? P.findIndex((p) => p[4] === i))}<span>${C[i]}</span></a>`,
     )
     .join("");
   if (groups[group] && route === "/shop")
@@ -76,7 +89,7 @@ try {
   if (
     Array.isArray(items) &&
     items.length &&
-    items.every((i) => Number.isInteger(i) && i >= 0 && i < 600)
+    items.every((i) => Number.isInteger(i) && i >= 0 && i < 4600)
   )
     staples = [...new Set(items)];
   budget = Number(localStorage.martBudget) || 0;
@@ -112,13 +125,14 @@ function listEditor() {
   const draft = new Set(staples);
   show(
     "My weekly list",
-    `<p>Save your regular groceries on this device. Restock adds one pack of each missing item.</p><label>Basket budget (₹)<input id=limit type=number min=0 max=100000 step=1 placeholder="Optional" value="${budget || ""}"></label><input type=search id=lookup placeholder="Find groceries to add"><div id=options></div><button class=pill id=saveList></button><button class=link id=restock>Save & restock</button>`,
+    `<p>Search to add any item. The first 80 matches and your selections appear below. Restock adds one pack of each missing item.</p><label>Basket budget (₹)<input id=limit type=number min=0 max=100000 step=1 placeholder="Optional" value="${budget || ""}"></label><input type=search id=lookup placeholder="Search 4,600 items to add"><div id=options></div><button class=pill id=saveList></button><button class=link id=restock>Save & restock</button>`,
   );
   function refreshList() {
     const term = $("lookup").value.toLowerCase();
     $("options").innerHTML = P.map((p, i) => i)
       .filter((i) => P[i][0].toLowerCase().includes(term))
       .sort((a, b) => Number(draft.has(b)) - Number(draft.has(a)))
+      .slice(0, Math.max(80, draft.size + 20))
       .map(
         (i) =>
           `<label><input type=checkbox value="${i}" ${draft.has(i) ? "checked" : ""}>${P[i][0]} · ₹${P[i][2]}</label>`,

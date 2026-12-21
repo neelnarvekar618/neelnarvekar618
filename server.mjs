@@ -16,7 +16,9 @@ import {
   timingSafeEqual,
 } from "node:crypto";
 import { one, all, run, atomic, close, postgres } from "./database.mjs";
-import seed from "./catalog.json" with { type: "json" };
+import baseCatalog from "./catalog.json" with { type: "json" };
+import { additions, departments } from "./assortment.mjs";
+const seed = [...baseCatalog, ...additions];
 const env = process.env,
   demo = env.MODE === "demo",
   port = Number(env.PORT || 3000),
@@ -71,7 +73,8 @@ await atomic(async () => {
     version: "1",
     catalog: hash(JSON.stringify(seed.slice(0, 24))),
     catalog250: hash(JSON.stringify(seed.slice(0, 250))),
-    catalog600: hash(JSON.stringify(seed)),
+    catalog600: hash(JSON.stringify(baseCatalog)),
+    catalog4600: hash(JSON.stringify(seed)),
     identity: demo ? "local" : hash(env.PHONE_KEY),
   };
   for (const [k, v] of Object.entries(markers)) {
@@ -79,14 +82,19 @@ await atomic(async () => {
     if ((await one("SELECT value FROM settings WHERE key=?", k)).value !== v)
       throw Error("Database mismatch: " + k);
   }
-  for (const [id, [name, unit, price]] of seed.entries()) {
+  for (let offset = 0; offset < seed.length; offset += 150) {
+    const batch = seed.slice(offset, offset + 150);
     await run(
-      "INSERT INTO products(id,name,unit,price,stock) VALUES(?,?,?,?,?) ON CONFLICT DO NOTHING",
-      id,
-      name,
-      unit,
-      price,
-      demo ? 50 : 0,
+      "INSERT INTO products(id,name,unit,price,stock) VALUES " +
+        batch.map(() => "(?,?,?,?,?)").join(",") +
+        " ON CONFLICT DO NOTHING",
+      ...batch.flatMap(([name, unit, price], i) => [
+        offset + i,
+        name,
+        unit,
+        price,
+        demo ? 50 : 0,
+      ]),
     );
   }
   for (const b of branches)
@@ -668,7 +676,7 @@ async function api(req, res, path) {
       size = 0;
     for await (const chunk of req) {
       size += chunk.length;
-      check(size <= 8192, 413);
+      check(size <= (path === "/api/orders" ? 24576 : 8192), 413);
       chunks.push(chunk);
     }
     try {
@@ -918,9 +926,15 @@ const files = new Map(
     "admin.css",
   ].map((name) => ["/" + name, read("public/" + name)]),
 );
-files.set("/aisle-preview.webp", Buffer.from(read("public/aisle-preview.txt").toString(), "base64"));
+files.set(
+  "/aisle-preview.webp",
+  Buffer.from(read("public/aisle-preview.txt").toString(), "base64"),
+);
 files.set("/three.js", read("node_modules/three/build/three.module.min.js"));
-files.set("/three.core.min.js", read("node_modules/three/build/three.core.min.js"));
+files.set(
+  "/three.core.min.js",
+  read("node_modules/three/build/three.core.min.js"),
+);
 files.set("/three-license.txt", read("node_modules/three/LICENSE"));
 for (const size of [192, 512])
   files.set(
@@ -929,16 +943,19 @@ for (const size of [192, 512])
   );
 import categories from "./categories.json" with { type: "json" };
 const routes = new Map([
-  ["/shop", "All groceries"],
+  ["/shop", "All products"],
   ["/offers", "Offers"],
   ["/saved", "Saved items"],
   ["/recipes", "Shop a recipe"],
   ["/categories", "Departments"],
 ]);
-categories.forEach((name, id) => routes.set("/category/" + id, name));
+[...categories, ...departments].forEach((name, id) =>
+  routes.set("/category/" + id, name),
+);
 seed.forEach(([name], id) => routes.set("/product/" + id, name));
 const layout = files.get("/index.html").toString();
-for (const [route, title] of routes) {
+function renderRoute(route) {
+  const title = routes.get(route);
   let html = layout
     .replace("<body>", '<body data-page="' + route.split("/")[1] + '">')
     .replace(/<title>.*?<\/title>/, "<title>" + title + " · MR MART</title>")
@@ -950,7 +967,7 @@ for (const [route, title] of routes) {
     );
   if (route !== "/recipes")
     html = html.replace(/<section id="bundles">[\s\S]*?<\/section>/, "");
-  files.set(route, Buffer.from(html));
+  return Buffer.from(html);
 }
 const server = createServer(async (req, res) => {
   const embedded = req.url.split("?")[0] === "/roam";
@@ -964,7 +981,9 @@ const server = createServer(async (req, res) => {
       (gateway
         ? " https://checkout.razorpay.com; frame-src 'self' https://*.razorpay.com; connect-src 'self' https://*.razorpay.com; img-src 'self' data: https://*.razorpay.com"
         : "; img-src 'self'") +
-      "; script-src-attr 'unsafe-inline'; style-src 'self' 'unsafe-inline'; frame-ancestors " + (embedded ? "'self'" : "'none'") + "; base-uri 'none'; form-action 'self'; object-src 'none'",
+      "; script-src-attr 'unsafe-inline'; style-src 'self' 'unsafe-inline'; frame-ancestors " +
+      (embedded ? "'self'" : "'none'") +
+      "; base-uri 'none'; form-action 'self'; object-src 'none'",
   );
   res.setHeader("Content-Type", "application/json");
   try {
@@ -979,11 +998,12 @@ const server = createServer(async (req, res) => {
     if (path === "/") path = "/index.html";
     if (path === "/3d" || embedded) path = "/market.html";
     if (path === "/admin") path = "/admin.html";
+    if (req.method === "GET" && routes.has(path)) {
+      res.setHeader("Content-Type", mime.html);
+      return res.end(renderRoute(path));
+    }
     check(req.method === "GET" && files.has(path), 404);
-    res.setHeader(
-      "Content-Type",
-      routes.has(path) ? mime.html : mime[path.split(".").pop()],
-    );
+    res.setHeader("Content-Type", mime[path.split(".").pop()]);
     res.end(files.get(path));
   } catch (e) {
     res.statusCode = e.http || (cache.ready() ? 500 : 503);

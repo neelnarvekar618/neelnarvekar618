@@ -1,4 +1,4 @@
-// Each tile holds one package front and its price strip. All SKUs share one texture.
+// Each tile holds a package front and a price strip. Indices are local to the display.
 export const W = 192,
   H = 256,
   front = 210,
@@ -48,6 +48,26 @@ export const names = [
   "Ready meals",
   "Essentials",
   "Nuts & seeds",
+  "Rice & grains",
+  "Pulses & beans",
+  "Flours & baking",
+  "Masala & seasoning",
+  "Namkeen & chips",
+  "Chocolate & sweets",
+  "Cereals & mixes",
+  "Juice & refreshers",
+  "Pickles & sauces",
+  "Frozen foods",
+  "Laundry & cleaning",
+  "Hair care",
+  "Bath & body",
+  "Personal hygiene",
+  "Kitchenware",
+  "Storage & utility",
+  "Stationery",
+  "Bed & bath linen",
+  "Clothing",
+  "Dry fruit & seeds",
 ];
 export function surface(w, h) {
   const c = document.createElement("canvas");
@@ -58,16 +78,16 @@ export function surface(w, h) {
 export function labels(products) {
   const scale = 0.625,
     ctx = surface(
-      W * cols * scale,
+      W * Math.min(cols, products.length) * scale,
       H * Math.ceil(products.length / cols) * scale,
     );
   ctx.scale(scale, scale);
   const styles = [];
-  for (const p of products) {
+  for (const [index, p] of products.entries()) {
     const i = p.id,
       c = p.category;
     const bottle =
-      c === 8 ||
+      [8, 22, 25, 26, 27].includes(c) ||
       (c === 6 && !/Ghee/.test(p.name)) ||
       /Sauce|Ketchup/.test(p.name);
     const jar =
@@ -80,8 +100,8 @@ export function labels(products) {
       (c === 2 && i % 3 !== 0) || i % 6 === 0 || (c === 4 && i % 2 === 0);
     const base = light ? "#fff9e8" : color;
     const ink = light ? "#164731" : color === "#ffbb12" ? "#582014" : "#fffbe9";
-    const x = (i % cols) * W,
-      y = Math.floor(i / cols) * H;
+    const x = (index % cols) * W,
+      y = Math.floor(index / cols) * H;
     styles[i] = {
       x,
       y,
@@ -131,14 +151,14 @@ export function labels(products) {
     ctx.translate(0, 5);
     ctx.rotate(-0.055);
     text(
-      brands[c],
+      brands[c] || "MR MART",
       63,
       "italic 900 34px Georgia",
       c === 7 || c === 11 ? "#fffbea" : light ? "#134f33" : "#662719",
       146,
     );
     ctx.restore();
-    const words = p.name.split(" ");
+    const words = p.name.replace(/ \([^()]+\)$/, "").split(" ");
     const lines =
       p.name.length > 11
         ? [words.slice(0, -1).join(" "), words.at(-1)]
@@ -148,7 +168,13 @@ export function labels(products) {
     );
     ellipse(96, 163, 56, 20, "#36150030");
     ellipse(96, 157, 54, 22, "#fff3c9");
-    if ([7, 11, 9, 14, 3, 4, 5, 12].includes(c)) {
+    if (c >= 25 && c <= 33) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.roundRect(54, 139, 84, 34, 8);
+      ctx.fill();
+      text("HOME", 163, "bold 17px Arial", "#fff", 72);
+    } else if ([7, 11, 9, 14, 3, 4, 5, 12].includes(c)) {
       for (let k = 0; k < 6; k++) {
         const u = 69 + (k % 3) * 25,
           v = 149 + Math.floor(k / 3) * 11;

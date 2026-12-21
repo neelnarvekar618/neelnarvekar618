@@ -10,22 +10,22 @@ with sync_playwright() as p:
         a.wait_for_selector("article")
         assert a.locator("article").count()==24
         assert a.evaluate("document.body.scrollWidth<=innerWidth")
-        a.click('#pages a:text-is("25")')
-        a.wait_for_selector('a[href="/product/599"]')
-        assert a.locator("article").count()==24
-        a.click('a[href="/product/599"]')
+        a.click('#pages a:text-is("192")')
+        a.wait_for_selector('a[href="/product/4599"]')
+        assert a.locator("article").count()==16
+        a.click('a[href="/product/4599"]')
         a.wait_for_selector('#feature .add')
-        assert "Mixed Seeds" in a.title()
+        assert "Premium Trail Mix" in a.title()
         a.click('#feature .add')
         a.goto('http://127.0.0.1:3000/categories')
         a.wait_for_selector(".tile")
-        assert a.locator(".tile").count()==15
+        assert a.locator(".tile").count()==35
         assert a.evaluate("document.body.scrollWidth<=innerWidth")
-        a.click('.tile[href="/category/14"]')
+        a.click('.tile[href="/category/34"]')
         a.wait_for_selector("article")
         assert a.locator("article").count()==24
         a.click('header .basket')
-        assert 'Mixed Seeds' in a.inner_text('dialog')
+        assert 'Premium Trail Mix' in a.inner_text('dialog')
         print(width,"catalog passed")
         a.close()
     b.close()

@@ -1,6 +1,6 @@
 import { lanes, nearest, free, route } from "./floor.js";
 import * as T from "./three.js";
-import { names, surface, W, H, front } from "./labels.js";
+import { names, surface, W, H, front, labels } from "./labels.js";
 
 // Two long shelves and one end display per walkable aisle.
 export const zones = [
@@ -355,13 +355,13 @@ function batch(parent, atlas, art) {
       parent.add(new T.Mesh(g, atlas));
     }
   }
-  return { box, pack, rod, label, finish, crate };
+  return { box, pack, rod, label, finish, crate, styles: art?.styles };
 }
 function clear(group) {
   group.traverse((obj) => {
     if (obj.isInstancedMesh) obj.dispose();
     else if (obj.isMesh) obj.geometry.dispose();
-    if (obj.material?.userData.sign) {
+    if (obj.material?.userData.sign || obj.material?.userData.temporary) {
       obj.material.map.dispose();
       obj.material.dispose();
     }
@@ -652,7 +652,7 @@ export function build(canvas, products, art, events) {
   const atlas = new T.MeshBasicMaterial({ map: texture(art.canvas) });
   const glass = coldGlass();
   const displays = [];
-  room(scene, atlas, art, products, displays);
+  room(scene, atlas, art, products.slice(0, 600), displays);
   const contact = surface(128, 128);
   const falloff = contact.createRadialGradient(64, 64, 0, 64, 64, 64);
   falloff.addColorStop(0, "#18232160");
@@ -690,7 +690,21 @@ export function build(canvas, products, art, events) {
     then = 0;
   const keys = new Set();
   camera.position.set(0, 1.51, 6.85);
-  function shelf(category, side, back, lane) {
+  // Additional ranges use one rotating fixture. Only its 40 labels are uploaded.
+  function localBatch(parent, items) {
+    if (items.every((p) => p.id < 600)) return batch(parent, atlas, art);
+    const sheet = labels(items);
+    const local = new T.MeshBasicMaterial({ map: texture(sheet.canvas) });
+    local.userData.temporary = true;
+    return batch(parent, local, sheet);
+  }
+  function shelf(
+    category,
+    side,
+    back,
+    lane,
+    items = products.filter((p) => p.category === category),
+  ) {
     const row = new T.Group(),
       end = side === 0;
     const step = end ? 0.485 : 1.12,
@@ -701,9 +715,9 @@ export function build(canvas, products, art, events) {
       row.position.set(2.06 * side, 0, ((back ? -1 : 1) * width) / 2);
     }
     row.position.x += lanes[lane];
-    row.userData = { lane, end, side, back };
+    row.userData = { lane, end, side, back, category };
     aisle.add(row);
-    const { box, pack, label, finish, crate } = batch(row, atlas, art);
+    const { box, pack, label, finish, crate, styles } = localBatch(row, items);
     box(0, 1.25, -0.48, width, 2.5, 0.08, "#dee0da");
     box(0, 0.12, -0.25, width, 0.24, 0.5, green);
     box(0, 0.05, -0.25, width, 0.09, 0.51, "#154532");
@@ -791,13 +805,13 @@ export function build(canvas, products, art, events) {
         );
       }
     }
-    const items = products.filter((p) => p.category === category);
+
     row.updateMatrixWorld(true);
     items.forEach((p, k) => {
       const level = k % 5,
         x = (Math.floor(k / 5) - 3.5) * step,
         y = 0.245 + level * 0.4;
-      const { bottle, jar, bag } = art.styles[p.id],
+      const { bottle, jar, bag } = styles[p.id],
         n = end ? 4 : bottle ? 7 : jar ? 6 : 5;
       const w = ((step - 0.07) / n) * 0.94,
         h = bottle
@@ -965,7 +979,22 @@ export function build(canvas, products, art, events) {
   function locate(p) {
     stop();
     speed.set(0, 0, 0);
-    load(zones.findIndex((zone) => zone.includes(p.category)));
+    if (!slots.has(p.id)) {
+      const old = aisle.children.find((row) => row.userData.category >= 14);
+      clear(old);
+      aisle.remove(old);
+      for (const [id, slot] of slots)
+        if (slot.p.category >= 14) slots.delete(id);
+      const offset = Math.floor(p.id / 40) * 40;
+      if (p.category === 14) shelf(14, 1, true, 1);
+      else shelf(p.category, 1, true, 1, products.slice(offset, offset + 40));
+      targets = [...slots.values(), ...displays];
+    }
+    load(
+      p.category >= 14
+        ? 1
+        : zones.findIndex((zone) => zone.includes(p.category)),
+    );
     const { side, center } = slots.get(p.id);
     const dist = 1.48;
     camera.position.set(
@@ -1004,7 +1033,10 @@ export function build(canvas, products, art, events) {
       flight = null;
     }
     clear(contents);
-    const { pack, finish } = batch(contents, atlas, art);
+    const { pack, finish } = localBatch(
+      contents,
+      [...new Set(ids.slice(-12))].map((i) => products[i]),
+    );
     ids
       .slice(-12)
       .forEach((id, i) =>
@@ -1028,7 +1060,7 @@ export function build(canvas, products, art, events) {
     const node = new T.Group(),
       start = camera.worldToLocal(slot.center.clone());
     camera.add(node);
-    const { pack, finish } = batch(node, atlas, art);
+    const { pack, finish } = localBatch(node, [p]);
     pack(p.id, 0, -0.14, 0, 0.18, 0.29);
     finish();
     flight = { node, start, ids, time: performance.now() };
@@ -1150,7 +1182,7 @@ export function build(canvas, products, art, events) {
       shelf(c, i === 4 ? 0 : i < 2 ? -1 : 1, i % 2 === 1, lane),
     ),
   );
-  const targets = [...slots.values(), ...displays];
+  let targets = [...slots.values(), ...displays];
   load(events.initial);
   reset();
   if (!reduced) guide(true);

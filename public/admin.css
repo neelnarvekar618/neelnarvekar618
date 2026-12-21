@@ -240,3 +240,12 @@ p {
 article p {
   overflow-wrap: anywhere;
 }
+#stockPages:not([hidden]) {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: center;
+  margin: 16px 0;
+  font-size: 14px;
+}
+#stockPages button { width:auto; padding:10px 14px }

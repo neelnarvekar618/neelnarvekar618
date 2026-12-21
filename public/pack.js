@@ -16,7 +16,7 @@ function pack(name, category, id, cls) {
     "#27736b",
     "#685395",
   ];
-  const color = colors[category],
+  const color = colors[category % colors.length],
     accent = ["#ffce62", "#ffc0ab", "#b2dfbe", "#f4dfac"][id % 4];
   const words = name.split(" "),
     split = words.length === 1 ? 1 : Math.ceil(words.length / 2);

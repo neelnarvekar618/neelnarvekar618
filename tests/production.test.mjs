@@ -78,7 +78,7 @@ test("production settings with stubbed SMS service", async (t) => {
   while (new Date(time + 19800000).getUTCHours() !== 11) time += 1800000;
   const body = {
     request: randomUUID(),
-    items: [1, ...Array(599).fill(0)],
+    items: [1, ...Array(4599).fill(0)],
     amount: 32,
     time,
   };
