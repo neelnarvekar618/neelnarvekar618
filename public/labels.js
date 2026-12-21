@@ -75,8 +75,8 @@ export function surface(w, h) {
   c.height = h;
   return c.getContext("2d", { willReadFrequently: true });
 }
-export function labels(products) {
-  const scale = 0.625,
+export function labels(products, scale = products.length > 40 ? 0.75 : 1.5) {
+  const
     ctx = surface(
       W * Math.min(cols, products.length) * scale,
       H * Math.ceil(products.length / cols) * scale,
@@ -93,7 +93,7 @@ export function labels(products) {
     const jar =
       c === 5 ||
       /Honey|Spread|Jam|Pickle|Peanut Butter|Coffee|Ghee/.test(p.name);
-    const bag = [0, 1, 4, 7, 14].includes(c);
+    const bag = [0, 1, 4, 7, 14, 15, 16, 17, 18, 19, 21, 24, 34].includes(c);
     const tone = palette[(i * 3 + c * 7) % palette.length];
     const color = c === 2 && i % 3 ? "#65b7de" : tone;
     const light =
@@ -159,12 +159,21 @@ export function labels(products) {
     );
     ctx.restore();
     const words = p.name.replace(/ \([^()]+\)$/, "").split(" ");
-    const lines =
-      p.name.length > 11
-        ? [words.slice(0, -1).join(" "), words.at(-1)]
-        : [p.name];
+    let lines = [words.join(" ")];
+    if (lines[0].length > 10 && words.length > 1) {
+      let best = Infinity;
+      for (let k=1;k<words.length;k++) {
+        const pair = [words.slice(0,k).join(" "),words.slice(k).join(" ")];
+        const width = Math.max(...pair.map(line=>line.length));
+        if (width < best) { best=width; lines=pair; }
+      }
+    }
+    ctx.fillStyle = "#fffcf1";
+    ctx.beginPath();
+    ctx.roundRect(6,83,180,52,6);
+    ctx.fill();
     lines.forEach((t, j) =>
-      text(t, lines.length === 2 ? 104 + 22 * j : 114, "900 25px Arial", ink),
+      text(t, lines.length === 2 ? 105 + 24 * j : 118, "900 26px Arial", "#112e29", 168),
     );
     ellipse(96, 163, 56, 20, "#36150030");
     ellipse(96, 157, 54, 22, "#fff3c9");
@@ -205,7 +214,15 @@ export function labels(products) {
         ellipse(u + 7, v - 17, 11, 4, "#157332", -0.55);
       }
     }
-    text(p.unit, 202, "bold 15px Arial", "#fff");
+    ctx.fillStyle="#103a32";
+    ctx.fillRect(0,183,W,27);
+    text(p.unit, 202, "bold 19px Arial", "#fff");
+    if (bag) {
+      for (let n=0;n<W;n+=4) {
+        ctx.fillStyle="#ffffff66";ctx.fillRect(n,0,1,11);
+        ctx.fillStyle="#0002";ctx.fillRect(n+1,0,1,11);
+      }
+    }
     const grad = ctx.createLinearGradient(0, 0, W, 0);
     for (const [s, v] of [
       [0, "#0004"],
@@ -240,7 +257,7 @@ export function labels(products) {
   }
   function thumb(id) {
     const { x, y } = styles[id],
-      d = surface(76, 94);
+      d = surface(144, 176);
     d.drawImage(
       ctx.canvas,
       x * scale,
@@ -249,13 +266,14 @@ export function labels(products) {
       front * scale,
       0,
       0,
-      76,
-      94,
+      144,
+      176,
     );
-    d.canvas.style.width = "35px";
-    d.canvas.style.height = "43px";
+    d.canvas.style.width = "42px";
+    d.canvas.style.height = "51px";
     d.canvas.style.borderRadius = "4px";
     return d.canvas;
   }
   return { styles, canvas: ctx.canvas, scale, thumb };
 }
+

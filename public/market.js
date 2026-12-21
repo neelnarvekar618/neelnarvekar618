@@ -142,7 +142,9 @@ function button(parent, text, action, cls = "") {
 }
 function line(parent, p) {
   const row = element(parent, "div", "", "line");
-  row.append(art.thumb(p.id));
+  const preview = button(row,"",()=>inspectPack(p),"previewPack");
+  preview.setAttribute("aria-label","Inspect "+p.name);
+  preview.append(art.thumb(p.id));
   const info = element(row, "div");
   element(info, "b", p.name);
   element(
@@ -263,7 +265,7 @@ function help() {
   open("Shopping in 3D");
   for (const t of [
     "Auto walk takes you through all three aisles. Drag or steer to take control. Cross between aisles at either end. Turn back toward the entrance for billing.",
-    "Tap a product or aim the centre dot at it and press Add. The cart and prices are shared with the regular store.",
+    "Tap a product for a close-up. Drag to rotate. Aim at a product and press Add for quick shopping. The cart and prices are shared with the regular store.",
     "Keyboard controls · WASD to walk, Q/E to turn, R/F to look up or down, Space to pick, and C for your cart.",
   ])
     element(content, "p", t);
@@ -279,6 +281,8 @@ function help() {
   element(content, "a", "Shop in list view", "cta").href = "/shop";
 }
 function controls() {
+  $("thumb").onclick=()=>selected && inspectPack(selected);
+  $("thumb").style.cursor="zoom-in";
   $("close").onclick = () => panel.close();
   $("find").disabled = $("cart").disabled = false;
   $("find").onclick = find;
@@ -371,7 +375,7 @@ async function start() {
       );
     },
     focus,
-    pick: (p) => change(p, 1, true),
+    pick: inspectPack,
   });
   $("tour").onclick = () => view.toggle();
   $("billing").onclick = basket;
@@ -392,3 +396,81 @@ start().catch((e) => {
       : "Could not load the aisle",
   );
 });
+
+
+function inspectPack(p) {
+  open(p.name);
+  panel.scrollTop = 0;
+  const stage = element(content,"div","","studio");
+  const model = element(stage,"div","","packModel");
+  const sheet = labels([p],4);
+  const style = sheet.styles[p.id];
+  const round = style.bottle || style.jar;
+  model.classList.add(round?"roundPack":style.bag?"softPack":"boxPack");
+  model.style.setProperty("--tone",style.color);
+  const face = element(model,"canvas","","face frontPack");
+  face.width=768;
+  face.height=840;
+  face.getContext("2d").drawImage(sheet.canvas,0,0);
+  const back = element(model,"div","","face backPack");
+  element(back,"small","MR MART  /  PRODUCT DETAILS");
+  element(back,"strong",p.name);
+  element(back,"span",names[p.category]);
+  element(back,"b",p.unit+" · "+money(p.price));
+  element(back,"small",p.stock?"In stock":"Sold out");
+  for(const side of ["leftPack","rightPack"]) element(model,"div",p.unit,"face "+side);
+  let angle=0, startX=0, origin=0, startY=0, dx=0, dy=0;
+  const rotate = n => {angle=n;model.style.transform="rotateY("+n+"deg)"};
+  stage.onpointerdown=e=>{
+    stage.setPointerCapture(e.pointerId);
+    startX=e.clientX;startY=e.clientY;origin=angle;
+  };
+  stage.onpointermove=e=>{
+    if(!stage.hasPointerCapture(e.pointerId))return;
+    if(stage.classList.contains("magnify")){
+      const cap=(v,max)=>Math.min(max,Math.max(-max,v));
+      dx=cap(dx+e.clientX-startX,model.offsetWidth*.65);
+      dy=cap(dy+e.clientY-startY,model.offsetHeight*.65);
+      model.style.translate=dx+"px "+dy+"px";
+      startX=e.clientX;startY=e.clientY;
+    } else rotate(origin+(e.clientX-startX)*1.4);
+  };
+  stage.onpointerup=e=>{if(Math.abs(e.clientX-startX)>4)rotate(Math.round(angle/90)*90)};
+  const tools=element(content,"div","","inspectTools");
+  button(tools,"Front",()=>rotate(0));
+  button(tools,"Back",()=>rotate(180));
+  const zoom=button(tools,"2× zoom",()=>{
+    const large=stage.classList.toggle("magnify");
+    dx=dy=0;
+    model.style.translate="0px 0px";
+    tip.textContent=(large?"Drag to pan":"Drag to rotate")+" · Illustrated demo packaging";
+    zoom.textContent=large?"Fit pack":"2× zoom";
+    zoom.setAttribute("aria-pressed",String(large));
+  });
+  const tip=element(content,"small","Drag to rotate · Illustrated demo packaging");
+  const bar=element(content,"div","","inspectTools");
+  element(bar,"strong",p.unit+" · "+money(p.price));
+  const add=button(bar,p.stock?"Add to trolley":"Sold out",()=>{
+    panel.close(); change(p,1,true);
+  },"cta");
+  add.disabled=(cart[p.id]||0)>=Math.min(99,p.stock);
+}
+
+if (matchMedia("(pointer: coarse)").matches) {
+  const pad=$("pad");
+  const stick=element(pad,"div","","joystick");
+  stick.setAttribute("aria-label","Drag to move");
+  const knob=element(stick,"span");
+  function steer(e) {
+    if(!stick.hasPointerCapture(e.pointerId)) return;
+    const r=stick.getBoundingClientRect();
+    const x=e.clientX-r.left-r.width/2, y=e.clientY-r.top-r.height/2;
+    const ratio=30/Math.max(30,Math.hypot(x,y));
+    knob.style.transform="translate("+x*ratio+"px,"+y*ratio+"px)";
+    for(const [key,v] of [["a",-x],["d",x],["s",y],["w",-y]])
+      if(v*ratio>9) view.keys.add(key); else view.keys.delete(key);
+  }
+  stick.onpointerdown=e=>{stick.setPointerCapture(e.pointerId);steer(e)};
+  stick.onpointermove=steer;
+  stick.onlostpointercapture=()=>{knob.style.transform="";for(const k of "wasd")view.keys.delete(k)};
+}

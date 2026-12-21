@@ -562,3 +562,27 @@ p {
 #turn,#pad{pointer-events:none}
 #turn button,#pad button{pointer-events:auto}
 #controls button#tour{z-index:1}
+
+
+button.previewPack { background:none;padding:0;cursor:zoom-in;border-radius:5px }
+.studio {display:grid;place-items:center;perspective:1000px;overflow:hidden;touch-action:none;cursor:grab;height:clamp(230px,43dvh,440px);background:radial-gradient(ellipse at 50% 92%,#9aaca8 0%,#e6efea 32%,#f4f7f4 80%);border-radius:18px}
+.packModel {position:relative;width:min(59vw,29dvh,265px);aspect-ratio:768/840;transform-style:preserve-3d;--depth:24px}
+.face {position:absolute;inset:0;width:100%;height:100%;backface-visibility:hidden;display:flex;align-items:center;justify-content:center;gap:5%;flex-direction:column;text-align:center;overflow-wrap:anywhere}
+.frontPack {transform:translateZ(var(--depth));box-shadow:0 12px 18px #102c262b}
+.backPack {transform:rotateY(180deg) translateZ(var(--depth));background:#fffbee;border:6px solid var(--tone);padding:5%;font:600 clamp(11px,1.9dvh,17px) Arial}
+.backPack small {font-size:.76em}
+.leftPack,.rightPack {background:var(--tone);color:white;writing-mode:vertical-rl;width:calc(2 * var(--depth));left:calc(50% - var(--depth));transform:rotateY(90deg) translateZ(min(29.5vw,14.5dvh,132.5px))}
+.leftPack {transform:rotateY(-90deg) translateZ(min(29.5vw,14.5dvh,132.5px))}
+.softPack .face {border-radius:3% 3% 7% 7% / 32% 32% 24% 24%}
+.roundPack .face {border-radius:14% / 7%}
+.roundPack:before {content:"";position:absolute;left:28%;top:-10%;width:44%;height:11%;background:repeating-linear-gradient(90deg,#0002 0 2px,transparent 2px 4px),var(--tone);border-radius:5px 5px 0 0}
+.magnify .packModel {scale:2}
+.inspectTools {display:flex;align-items:center;justify-content:space-between;gap:5px;margin:12px 0}
+.inspectTools button:not(.cta) {background:#e9f2ec;padding:7px 12px;font-size:14px}
+@media(max-height:540px){.packModel{width:155px}.leftPack,.rightPack{display:none}}
+@media(pointer:coarse){
+ #pad button{display:none}
+ #pad{display:block}
+ .joystick{pointer-events:auto;touch-action:none;display:grid;place-items:center;width:94px;height:94px;border:2px solid #ffffffac;border-radius:50%;background:#0a362d99;box-shadow:0 4px 14px #0002}
+ .joystick span{width:38px;height:38px;border-radius:50%;background:#ffda50;box-shadow:0 4px 8px #0004}
+}

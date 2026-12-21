@@ -22,7 +22,7 @@ const green = "#00784b",
 function texture(canvas) {
   const tex = new T.CanvasTexture(canvas);
   tex.colorSpace = T.SRGBColorSpace;
-  tex.anisotropy = 2;
+  tex.anisotropy = 8;
   return tex;
 }
 // Floor lighting is evaluated against the reflected ceiling, without a second scene pass.
@@ -149,7 +149,8 @@ function batch(parent, atlas, art) {
     const r = u + ((W - 2) * s) / art.canvas.width,
       b = v - (((price ? H - front : front) - 2) * s) / art.canvas.height;
     const curved = !price && (tile.jar || tile.bottle);
-    const count = curved ? 8 : 1;
+    const puff = !price && tile.bag && !curved;
+    const count = curved || puff ? 8 : 1;
     for (let segment = 0; segment < count; segment++)
       for (const [a, c] of [
         [0, 1],
@@ -164,7 +165,7 @@ function batch(parent, atlas, art) {
         position.push(
           x + (curved ? Math.sin(angle) * w * 0.53 : w * (t - 0.5)),
           y + h * (0.5 - c),
-          z + (curved ? Math.cos(angle) * w * 0.53 : 0),
+          z + (curved ? Math.cos(angle) * w * 0.53 : puff ? w * 0.11 * Math.sin(Math.PI*t) : 0),
         );
         uv.push(u + (r - u) * t, c ? b : v);
       }
@@ -644,7 +645,7 @@ export function build(canvas, products, art, events) {
   scene.background = new T.Color("#fbfaf3");
   scene.fog = new T.FogExp2(0xf6fff6, 0.018);
   const sky = new T.HemisphereLight(0xfffefa, 0xe2dbd0, 2.24);
-  const lamp = new T.DirectionalLight(0xfff9eb, 1.01);
+  const lamp = new T.DirectionalLight(0xfffdf6, 1.08);
   lamp.position.set(3, 7, 2);
   const fill = new T.DirectionalLight(0xe8faff, 0.69);
   fill.position.set(-4, 3, -1);
@@ -812,7 +813,7 @@ export function build(canvas, products, art, events) {
         x = (Math.floor(k / 5) - 3.5) * step,
         y = 0.245 + level * 0.4;
       const { bottle, jar, bag } = styles[p.id],
-        n = end ? 4 : bottle ? 7 : jar ? 6 : 5;
+        n = end ? 3 : bottle ? 6 : jar ? 5 : 4;
       const w = ((step - 0.07) / n) * 0.94,
         h = bottle
           ? 0.325
@@ -829,7 +830,7 @@ export function build(canvas, products, art, events) {
           pack(p.id, dx, y + 0.034, z, w, h);
         }
       for (const j of end ? [0] : [-0.25, 0.25])
-        label(x + j, y, 0.062, 0.24, 0.062, p.id, true);
+        label(x + j, y, 0.062, 0.29, 0.071, p.id, true);
       if (p.stock && p.listPrice > p.price) {
         box(
           x + step * 0.41,
@@ -1019,8 +1020,8 @@ export function build(canvas, products, art, events) {
     renderer.setPixelRatio(
       Math.min(
         devicePixelRatio,
-        1.35,
-        Math.sqrt(1500000 / (innerWidth * innerHeight)),
+        1.75,
+        Math.sqrt(2200000 / (innerWidth * innerHeight)),
       ),
     );
     renderer.setSize(innerWidth, innerHeight, false);
@@ -1145,12 +1146,12 @@ export function build(canvas, products, art, events) {
   function animate(now) {
     if (tour || keys.size) {
       slowFrames = now - then > 48 ? slowFrames + 1 : 0;
-      if (slowFrames >= 5 && renderer.getPixelRatio() > 0.68) {
-        renderer.setPixelRatio(Math.max(0.68, renderer.getPixelRatio() * 0.8));
+      if (slowFrames >= 5 && renderer.getPixelRatio() > 0.85) {
+        renderer.setPixelRatio(Math.max(0.85, renderer.getPixelRatio() * 0.8));
         slowFrames = 0;
       }
     }
-    const dt = Math.min(0.07, (now - then) / 1000);
+    const dt = clamp((now - then) / 1000, 0, 0.07);
     then = now;
     step(dt);
     if (flight) {
@@ -1213,3 +1214,4 @@ export function build(canvas, products, art, events) {
     },
   };
 }
+
