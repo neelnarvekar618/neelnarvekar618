@@ -16,6 +16,17 @@ test(
       execArgv: ["--import", "./tests/mock-textbelt.mjs"],
       env: {
         MODE: "production",
+        BRANCHES_JSON: JSON.stringify([
+          {
+            id: "vashi",
+            name: "Vashi",
+            address: "Sample store",
+            lat: 19,
+            lng: 73,
+            fee: 29,
+            pin: "400703",
+          },
+        ]),
         SMS_PROVIDER: "textbelt",
         HOST: "127.0.0.1",
         PORT: "38479",

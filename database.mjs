@@ -50,6 +50,35 @@ if (postgres) {
     "PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;",
   );
   sqlite.exec(readFileSync(new URL("schema.sql", import.meta.url), "utf8"));
+  sqlite.exec("BEGIN IMMEDIATE");
+  for (const [table, columns] of Object.entries({
+    orders: {
+      branch: "TEXT NOT NULL DEFAULT 'vashi'",
+      delivery: "TEXT NOT NULL DEFAULT ''",
+      fee: "INTEGER NOT NULL DEFAULT 0",
+      driver: "TEXT NOT NULL DEFAULT ''",
+      payment: "TEXT NOT NULL DEFAULT 'offline'",
+      gateway: "TEXT",
+      capture: "TEXT",
+    },
+    events: { branch: "TEXT NOT NULL DEFAULT 'vashi'" },
+  })) {
+    const existing = sqlite.prepare("PRAGMA table_info(" + table + ")").all();
+    for (const [name, type] of Object.entries(columns))
+      if (!existing.some((c) => c.name === name))
+        sqlite.exec(
+          "ALTER TABLE " + table + " ADD COLUMN " + name + " " + type,
+        );
+  }
+  for (const index of [
+    "UNIQUE INDEX gateway_order ON orders(gateway)",
+    "UNIQUE INDEX payment_ref ON orders(capture)",
+    "INDEX branch_slot ON orders(branch,slot,status)",
+    "INDEX pending_payment ON orders(payment,created)",
+    "INDEX branch_log ON events(branch,id)",
+  ])
+    sqlite.exec("CREATE " + index.replace("INDEX ", "INDEX IF NOT EXISTS "));
+  sqlite.exec("COMMIT");
 }
 function execute(sql, args) {
   if (!postgres) {
@@ -62,7 +91,7 @@ function execute(sql, args) {
   const query = sql
     .replace(/\?/g, () => "$" + ++i)
     .replace(
-      /\b(FROM|INTO|UPDATE) (settings|products|sessions|orders|lines|events)\b/gi,
+      /\b(FROM|INTO|UPDATE) (settings|products|branch_inventory|sessions|orders|lines|events)\b/gi,
       "$1 mart.$2",
     );
   return (context.getStore() || pool).query(query, args);

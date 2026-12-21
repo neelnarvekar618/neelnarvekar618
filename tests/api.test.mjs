@@ -13,6 +13,10 @@ function start(extra = {}) {
   return spawn(process.execPath, ["server.mjs"], {
     env: {
       ...process.env,
+      RENDER: "false",
+      STAFF_JSON: "[]",
+      BRANCHES_JSON: "",
+      RAZORPAY_KEY_ID: "",
       REDIS_URL: process.env.TEST_REDIS_URL || "",
       DATABASE_URL: process.env.TEST_DATABASE_URL || "",
       HOST: "127.0.0.1",

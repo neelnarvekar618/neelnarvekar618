@@ -108,6 +108,7 @@ function render() {
     n += cart[i] || 0;
     sum += p[2] * (cart[i] || 0);
   });
+  if (n && deliver) sum += shop.fee;
   $("count").textContent = n;
   $("float").innerHTML = n
     ? '<button class="pill between" onclick="basket()">' +
@@ -259,14 +260,127 @@ function show(t, html) {
 }
 const shopBtn =
   "<button class=pill onclick=\"modal.close();filter('All')\">Start shopping</button>";
+let shops = [],
+  shop,
+  deliver = false,
+  address = "",
+  gatewayEnabled = false;
 function how() {
+  if (!shop) return;
   show(
-    "Pick up at MR MART",
-    "<p>Vashi, Navi Mumbai</p><div class=info><p>1. Add groceries to your basket.<br><br>2. Log in with your verification code and choose a free pickup slot. We’ll pack your groceries before you arrive.<br><br>3. Confirm your order. Show your pickup code at the counter.</p></div><small>Review pickup details before confirming.</small>" +
-      shopBtn,
+    "Choose your store",
+    `<p>${demo ? "Sample locations · " : ""}Pickup is free. Delivery is available within each store’s PIN code.</p>
+ <label>Find by PIN code<input id="areaPin" maxlength="6" inputmode="numeric" placeholder="Enter 6 digits"></label>
+ <button class="link" id="nearby">Use my location</button><small id="nearNote" role="status"></small>
+ <div id="storeList"></div>`,
   );
+  let ordered = shops.slice();
+  function list() {
+    if (!$("storeList")) return;
+    $("storeList").innerHTML =
+      ordered
+        .filter((x) => x.pin.startsWith($("areaPin").value.trim()))
+        .map(
+          (
+            x,
+          ) => `<div class="info storeCard"><b>${x.name}${x.id === shop.id ? " · Current" : ""}</b>
+ <small>${x.address} · ${x.pin}${x.km !== undefined ? " · " + x.km.toFixed(1) + " km" : ""}</small>
+ <div><button onclick="chooseStore('${x.id}',false)">Pickup</button><button onclick="chooseStore('${x.id}',true)">Delivery · ₹${x.fee}</button></div></div>`,
+        )
+        .join("") ||
+      "<p>No matching store. Clear the PIN to see all pickup locations.</p>";
+  }
+  $("areaPin").oninput = list;
+  $("nearby").onclick = () => {
+    const note = $("nearNote"),
+      fail = () =>
+        (note.textContent = "Location unavailable. Enter a PIN instead.");
+    if (!navigator.geolocation) return fail();
+    note.textContent = "Finding closest stores…";
+    navigator.geolocation.getCurrentPosition(
+      ({ coords: c }) => {
+        const rad = Math.PI / 180;
+        ordered = shops
+          .map((x) => ({
+            ...x,
+            km:
+              12742 *
+              Math.asin(
+                Math.sqrt(
+                  Math.sin(((x.lat - c.latitude) * rad) / 2) ** 2 +
+                    Math.cos(c.latitude * rad) *
+                      Math.cos(x.lat * rad) *
+                      Math.sin(((x.lng - c.longitude) * rad) / 2) ** 2,
+                ),
+              ),
+          }))
+          .sort((a, b) => a.km - b.km);
+        note.textContent = "Nearest first · straight-line distance";
+        list();
+      },
+      fail,
+      { timeout: 8000 },
+    );
+  };
+  list();
 }
-
+async function chooseStore(id, delivery) {
+  try {
+    const old = sum;
+    show("Updating basket", "<p>Checking stock and prices…</p>");
+    await refresh(id, delivery);
+    address = "";
+    const changed = [];
+    for (const i in cart)
+      if (cart[i] > stock[i]) {
+        changed.push(P[i][0]);
+        cart[i] = stock[i];
+      }
+    render();
+    if (changed.length || (old !== sum && n))
+      show(
+        "Review your basket",
+        `<p>${changed.length ? "Quantity updated for " + changed.join(", ") + "." : ""} New total ₹${sum} including fees.</p><button class=pill onclick="basket()">View basket</button>`,
+      );
+    else if (n) basket();
+    else m.close();
+  } catch (e) {
+    problem(e);
+  }
+}
+async function payNow(code) {
+  try {
+    show("Razorpay test checkout", "<p>Preparing your payment…</p>");
+    const config = await api("payments/start", { code });
+    if (!window.Razorpay)
+      await new Promise((ok, fail) => {
+        const script = document.createElement("script");
+        script.src = "https://checkout.razorpay.com/v1/checkout.js";
+        script.onload = ok;
+        script.onerror = () => fail(Error("Checkout unavailable"));
+        document.head.append(script);
+      });
+    m.close();
+    new window.Razorpay({
+      ...config,
+      name: "MR MART · Test",
+      handler: async (response) => {
+        try {
+          await api("payments/verify", response);
+          await orders();
+        } catch (e) {
+          problem(e);
+        }
+      },
+      modal: { ondismiss: () => orders() },
+    }).open();
+  } catch (e) {
+    show(
+      "Payment pending",
+      '<p>Check order history before retrying. Unpaid holds expire after 15 minutes.</p><button class=pill onclick="orders()">My orders</button>',
+    );
+  }
+}
 let signedIn = false,
   demo = false,
   challenge,
@@ -298,8 +412,26 @@ function problem(e) {
   );
   $("problem").textContent = e.message;
 }
-async function refresh() {
-  const data = await api("store");
+async function refresh(id = shop?.id || "vashi", mode = deliver) {
+  const data = await api("store?branch=" + encodeURIComponent(id));
+  shops = data.branches;
+  shop = shops.find((x) => x.id === data.branch);
+  try {
+    localStorage.mrStore = JSON.stringify([shop.id, mode]);
+  } catch {}
+  deliver = mode;
+  gatewayEnabled = data.gateway;
+  document.querySelector(".place div").innerHTML =
+    "<small>" + (deliver ? "Delivery" : "Pick up at") + "</small>" + shop.name;
+  document.querySelector(".hero h1").innerHTML = deliver
+    ? "Shop online.<br>Get it delivered."
+    : "Shop online.<br>Pick up in store.";
+  document.querySelector(".hero p").textContent = deliver
+    ? "Delivery to " + shop.pin + " from " + shop.name + " · ₹" + shop.fee
+    : "Free pickup at " +
+      shop.name +
+      " or delivery to your door. Choose a store and time.";
+
   demo = data.demo;
   signedIn = data.logged;
   stock = data.products.map((p) => p.stock);
@@ -307,11 +439,10 @@ async function refresh() {
     P[id] = [name, unit, price, listPrice > price ? listPrice : 0, category];
   });
   if (!demo) {
-    document.querySelector(".bar").textContent =
-      "MR MART · Vashi · Pay at pickup";
-    document.querySelector("footer span").textContent = "Store pickup · Vashi";
+    document.querySelector(".bar").textContent = "MR MART · Pickup & delivery";
+    document.querySelector("footer span").textContent = "MR MART · Navi Mumbai";
     document.querySelector(".band p").textContent =
-      "Reserve a pickup time and pay in store.";
+      "Find a nearby store and reserve your slot.";
   }
   $("account").textContent = signedIn ? "Log out" : "Log in";
   render();
@@ -430,7 +561,7 @@ function basket() {
       (savings
         ? "<div class=info>You saved ₹" + savings + " on this basket.</div>"
         : "") +
-      '<div class="row between"><b>Store pickup</b><b>Free</b></div><div class="row between"><b>Order total</b><strong>₹' +
+      `<div class="row between"><button class="switch" onclick="how()">${shop.name} · ${deliver ? "Delivery" : "Pickup"} · Change</button><b>${deliver ? "₹" + shop.fee : "Free"}</b></div><div class="row between"><b>Order total</b><strong>₹` +
       sum +
       '</strong></div><button class=pill onclick="pickup()">Checkout ' +
       icon("arrow") +
@@ -466,17 +597,19 @@ function pickup(edit = -1) {
       opts += '<option value="' + t + '">' + formatTime(t) + "</option>";
   }
   show(
-    edit < 0 ? "Choose pickup time" : "Change pickup time",
-    "<p>MR MART · Vashi, Navi Mumbai</p><div class=info><label>Pickup slots (IST)<select id=slots>" +
+    edit < 0
+      ? deliver
+        ? "Delivery details"
+        : "Choose pickup time"
+      : "Change time",
+    `<p>MR MART · ${edit < 0 ? shop.name : pickups[edit].location}</p><div class=info>${deliver && edit < 0 ? `<label>${demo ? "Use a sample address" : "Delivery address"} · ${shop.pin}<input id="address" maxlength="200" required minlength="8" placeholder="Flat, building and street"></label>` : ""}<label>Time slots (IST)<select id=slots>` +
       opts +
       "</select></label><b>" +
       (edit < 0
         ? n + (n === 1 ? " item" : " items") + " · ₹" + sum + " total"
-        : "Pickup MR–" + pickups[edit].code) +
+        : "Order MR–" + pickups[edit].code) +
       "</b></div><small>" +
-      (demo
-        ? "Demo checkout · No real reservation."
-        : "Payment due at pickup.") +
+      (demo ? "Demo checkout · No real reservation." : "Pay at handover.") +
       '</small><button class=pill onclick="finish(' +
       edit +
       ')">' +
@@ -487,6 +620,15 @@ function pickup(edit = -1) {
   );
 }
 async function finish(edit) {
+  if ($("address")) {
+    address = $("address").value.trim();
+    $("address").setCustomValidity("");
+    if (address.length < 8) {
+      $("address").setCustomValidity("Enter flat, building and street.");
+      $("address").reportValidity();
+      return;
+    }
+  }
   if (!signedIn && edit < 0) return login();
   const time = Number($("slots").value);
   if (time < Date.now() + 1799000) {
@@ -513,22 +655,27 @@ async function finish(edit) {
 function payment(time) {
   if (!signedIn) return login();
   checkoutId = crypto.randomUUID();
+  if (gatewayEnabled)
+    return show(
+      "Payment",
+      `<p>${shop.name} · ${formatTime(time)} · ₹${sum}</p><p>Test mode. No real money moves.</p><button id=confirmPay class=pill onclick="confirmOrder(${time},'razorpay')">Razorpay test · ₹${sum}</button><button class=link onclick="confirmOrder(${time},'store')">Pay at handover</button>`,
+    );
   if (!demo)
     return show(
-      "Review pickup",
-      `<div class=info>MR MART · Vashi<br>${formatTime(time)} IST<br><strong>₹${sum} at the counter</strong></div><button class=pill id=confirmPay onclick="confirmOrder(${time},'store')">Place order · ₹${sum}</button><button class=link onclick="pickup()">Back</button>`,
+      "Review order",
+      `<div class=info>MR MART · ${shop.name}<br>${formatTime(time)} IST<br><strong>₹${sum} at handover</strong></div><button class=pill id=confirmPay onclick="confirmOrder(${time},'store')">Place order · ₹${sum}</button><button class=link onclick="pickup()">Back</button>`,
     );
   if (!signedIn) return login();
   show(
     "Payment",
     `
-  <div class="info"><div class="row between"><b>MR MART · Vashi</b><strong>₹${sum}</strong></div>Pickup · ${formatTime(time)} IST</div>
+  <div class="info"><div class="row between"><b>MR MART · ${shop.name}</b><strong>₹${sum}</strong></div>${deliver ? "Delivery" : "Pickup"} · ${formatTime(time)} IST</div>
   <p class="demo-note">Simulation only. No money moves and no payment details are needed.</p>
   <form id="gateway">
     <fieldset><legend>Choose a payment method</legend>
     <label><input type="radio" name="method" value="upi" checked><span>UPI<small>Demo account · shopper@demo</small></span></label>
     <label><input type="radio" name="method" value="card"><span>Debit or credit card<small>Test card · •••• 4242</small></span></label>
-    <label><input type="radio" name="method" value="store"><span>Pay at pickup<small>At the Vashi counter</small></span></label>
+    <label><input type="radio" name="method" value="store"><span>Pay at handover<small>Cash upon collection or delivery</small></span></label>
     </fieldset>
     <p id="declined" role="alert"></p>
     <button class="pill" id="confirmPay">Simulate payment · ₹${sum}</button>
@@ -548,7 +695,7 @@ function payment(time) {
     error.textContent = "";
     fail.hidden = form.elements.method.value === "store";
     btn.textContent = fail.hidden
-      ? "Confirm demo pickup"
+      ? "Confirm demo order"
       : "Simulate payment · ₹" + sum;
   };
   function processPayment(decline) {
@@ -584,9 +731,13 @@ function payment(time) {
   };
   fail.onclick = () => processPayment(true);
 }
-function receipt(method, code, cancelled = false) {
+function receipt(method, code, cancelled = false, delivery = false) {
   if (!["upi", "card"].includes(method))
-    return cancelled ? "No payment due" : "Pay at pickup";
+    return cancelled
+      ? "No payment due"
+      : delivery
+        ? "Pay on delivery"
+        : "Pay at pickup";
   return (
     (cancelled ? "Demo refund" : "Demo paid") +
     " · " +
@@ -607,6 +758,9 @@ async function confirmOrder(time, method) {
   try {
     const order = await api("orders", {
       request: checkoutId,
+      branch: shop.id,
+      delivery: deliver ? address : "",
+      pin: shop.pin,
       method,
       time,
       amount: sum,
@@ -614,9 +768,15 @@ async function confirmOrder(time, method) {
     });
     cart = {};
     render();
+    if (order.payment === "pending") return payNow(order.code);
+    if (order.method === "razorpay") return orders();
     show(
-      demo ? "Demo pickup confirmed" : "Pickup confirmed",
-      `<p>MR MART · Vashi</p><div class=info><small>Pickup code</small><h2>MR–${order.code}</h2><p>${formatTime(order.time)} IST<br>₹${order.amount}<br>${receipt(order.method, order.code)}</p></div><button class=pill onclick="orders()">My pickups</button><button class=pill onclick="modal.close()">Done</button>`,
+      deliver
+        ? "Delivery confirmed"
+        : demo
+          ? "Demo pickup confirmed"
+          : "Pickup confirmed",
+      `<p>MR MART · ${shop.name}</p><div class=info><small>Order code</small><h2>MR–${order.code}</h2><p>${formatTime(order.time)} IST<br>₹${order.amount}<br>${receipt(order.method, order.code, false, order.delivery)}</p></div><button class=pill onclick="orders()">My orders</button><button class=pill onclick="modal.close()">Done</button>`,
     );
     refresh().catch(() => {});
   } catch (e) {
@@ -627,7 +787,7 @@ async function confirmOrder(time, method) {
     const error = $("declined") || document.createElement("p");
     if (!error.isConnected) btn.before(error);
     error.textContent =
-      e.message + " Check My pickups before starting another order.";
+      e.message + " Check My orders before starting another order.";
   }
 }
 async function orders() {
@@ -638,7 +798,7 @@ async function orders() {
     return problem(e);
   }
   show(
-    "My pickups",
+    "My orders",
     pickups.length
       ? "<small>Most recent 30 orders</small>" +
           pickups
@@ -653,10 +813,14 @@ async function orders() {
                   amount,
                   prices,
                   cancelled,
+                  delivery,
+                  location,
+                  fee,
+                  payment,
                 },
                 i,
               ) =>
-                `<div class=info><b>MR–${code} · ${status}</b><p>${formatTime(time)} IST</p><p>${status === "Collected" && method === "store" ? "Paid in store" : receipt(method, code, cancelled)}</p><details><summary>View items · ₹${amount}</summary>${items.map((qty, j) => (qty ? `<p>${qty} × ${P[j][0]} · ₹${qty * prices[j]}</p>` : "")).join("")}</details><button class=pill onclick="again(${i})">Add to basket again</button>${status === "Scheduled" && time > Date.now() ? `<div class="row between" style="margin-top:16px"><button onclick="pickup(${i})">Reschedule</button><button onclick="cancelPickup(${i})">Cancel pickup</button></div>` : ""}</div>`,
+                `<div class=info><b>MR–${code} · ${status}</b><p>${location} · ${delivery ? "Delivery · ₹" + fee : "Pickup"}</p>${payment === "pending" ? `<button class=pill onclick="payNow('${code}')">Retry payment</button><button onclick="cancelPickup(${i})">Cancel order</button>` : ""}<p>${formatTime(time)} IST</p><p>${method === "razorpay" ? "Test payment · " + payment : ["Collected", "Delivered"].includes(status) && method === "store" ? "Paid at handover" : receipt(method, code, cancelled, delivery)}</p><details><summary>View items · ₹${amount}</summary>${items.map((qty, j) => (qty ? `<p>${qty} × ${P[j][0]} · ₹${qty * prices[j]}</p>` : "")).join("")}</details><button class=pill onclick="again(${i})">Add to basket again</button>${status === "Scheduled" && time > Date.now() ? `<div class="row between" style="margin-top:16px"><button onclick="pickup(${i})">Reschedule</button><button onclick="cancelPickup(${i})">Cancel order</button></div>` : ""}</div>`,
             )
             .join("")
       : "<p>No orders yet.</p>" + shopBtn,
@@ -671,8 +835,8 @@ function again(i) {
 }
 function cancelPickup(i) {
   show(
-    "Cancel pickup?",
-    `<p>Cancel MR–${pickups[i].code} and release the items?</p><button class=pill onclick="cancelNow(${i})">Confirm cancellation</button><button class=link onclick="orders()">Keep pickup</button>`,
+    "Cancel order?",
+    `<p>Cancel MR–${pickups[i].code} and release the items?</p><button class=pill onclick="cancelNow(${i})">Confirm cancellation</button><button class=link onclick="orders()">Keep order</button>`,
   );
 }
 async function cancelNow(i) {
@@ -767,11 +931,11 @@ function help() {
         "Is this the official store?",
         demo
           ? "Independent demo. No real orders are placed."
-          : "This storefront accepts orders for pickup at Vashi.",
+          : "Choose your branch for pickup or delivery.",
       ],
       [
         "How do I collect my groceries?",
-        "In this concept, select a slot and show your confirmation code at the Vashi pickup counter. Review your selected payment method at checkout.",
+        "Select a slot and show your confirmation code at handover. Review your selected payment method at checkout.",
       ],
       [
         "Which times can I select?",
@@ -796,8 +960,20 @@ function help() {
 function privacy() {
   show(
     "Privacy & storage",
-    `<p>Your basket and favourites stay in this browser. A session cookie links your orders to the server. ${demo ? "Use a sample number. No SMS is sent. Demo orders are accessible only during this session." : "Your number goes to our verification provider for SMS. We use a pseudonymous account identifier for your orders."} Log out on shared devices.</p>`,
+    `<p>Your basket and favourites stay in this browser. Location sorting stays in your browser. Your delivery address is stored with the order for fulfillment. A session cookie links your orders to the server. ${demo ? "Use a sample number. No SMS is sent. Demo orders are accessible only during this session." : "Your number goes to our verification provider for SMS. We use a pseudonymous account identifier for your orders."} Log out on shared devices.</p>`,
   );
 }
 $("account").onclick = () => (signedIn ? signOut() : login(() => m.close()));
-refresh().catch(problem);
+async function initialStore() {
+  let saved;
+  try {
+    saved = JSON.parse(localStorage.mrStore);
+  } catch {}
+  if (Array.isArray(saved) && /^[a-z][a-z0-9-]{1,30}$/.test(saved[0])) {
+    try {
+      return await refresh(saved[0], saved[1] === true);
+    } catch {}
+  }
+  await refresh("vashi", false);
+}
+initialStore().catch(problem);

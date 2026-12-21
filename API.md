@@ -1,10 +1,10 @@
 # API and data reference
 
-Use the same origin as the storefront. All POST requests require application/json and a matching Origin header. Request bodies are limited to 8 KiB. Browser cookies use HttpOnly, SameSite Strict and Secure on HTTPS. Keep credentials out of client-side code. All monetary values are integer INR, quantities are packs and times are UTC epoch milliseconds. The UI shows Indian Standard Time.
+Use the same origin as the storefront. All browser POST requests require application/json and a matching Origin header. Request bodies are limited to 8 KiB. Browser cookies use HttpOnly, SameSite Strict and Secure on HTTPS. Keep credentials out of client-side code. All monetary values are integer INR, quantities are packs and times are UTC epoch milliseconds. The UI shows Indian Standard Time.
 
 | Method and path | Access | Request or response |
 | --- | --- | --- |
-| GET /healthz | Public | SQLite liveness, ok flag |
+| GET /healthz | Public | Database and cache liveness, ok flag |
 | GET /api/store | Public | demo, logged and product list with price, category, stock and revision |
 | POST /api/otp | Public | phone as a 10-digit Indian mobile string. Returns challenge id. |
 | POST /api/login | Challenge | id and code strings. Sets a 24-hour customer cookie. |
@@ -17,6 +17,12 @@ Use the same origin as the storefront. All POST requests require application/jso
 | GET /api/admin/dashboard | Staff | Up to 200 orders, active first, all products and latest 100 events. Refresh for changes. |
 | POST /api/admin/stock | Staff | id, revision, stock and price. Rejects a stale revision. |
 | POST /api/admin/change | Staff | code and status. Valid next state or cancellation before collection. |
+
+## Multi-branch contracts
+
+Pass branch as a query parameter for store and dashboard reads, and as a JSON field for orders, staff changes and inventory edits. Default is vashi or the authenticated staff branch. A delivery order adds delivery (street address string) and pin (matching six-digit string). The server checks the total including the branch fee. For pickup omit delivery. Dispatch a Ready delivery with status Dispatch and a driver name. The next state is Out for delivery, then Delivered.
+
+In gateway-enabled demo mode submit method razorpay, then POST /api/payments/start with code. Pass the response to Checkout. POST the returned razorpay_order_id, razorpay_payment_id and razorpay_signature to /api/payments/verify. The signed server webhook is exempt from browser Origin rules and accepts up to 64 KiB. See [RELEASE.md](RELEASE.md).
 
 ## Contracts
 
@@ -45,7 +51,8 @@ Errors carry a JSON error string. Handle 400 validation, 401 missing or expired 
 | Table | Role |
 | --- | --- |
 | settings | Mode, schema marker, catalog and identity fingerprints |
-| products | Stable ID, name, unit, price, available stock and edit revision |
+| products | Stable ID, name, unit and legacy seed data |
+| branch_inventory | Branch SKU, price in paise, available quantity and edit revision |
 | sessions | Hashed cookie token, owner key and expiry |
 | orders | Unique pickup code, owner, request key, slot, creation time, amount, method and state |
 | lines | One row per order and product with quantity and unit price snapshot |

@@ -971,3 +971,41 @@ details p {
   margin: 18px auto 0;
   font-size: 14px;
 }
+.storeCard > div {
+  display: flex;
+  gap: 10px;
+  margin-top: 14px;
+}
+.storeCard button,
+.switch {
+  font-weight: 700;
+  color: #005437;
+  padding: 10px 0;
+  text-decoration: underline;
+}
+.storeCard button {
+  flex: 1;
+  background: white;
+  border: 1px solid #b5d2bf;
+  border-radius: 14px;
+  text-decoration: none;
+  font-size: 14px;
+}
+.storeCard button:last-child {
+  flex: 1.5;
+  background: #005437;
+  color: white;
+}
+#nearby {
+  margin: 12px 0;
+}
+#address,
+#areaPin {
+  display: block;
+  width: 100%;
+  padding: 13px;
+  margin: 8px 0;
+  border: 1px solid #b5d2bf;
+  border-radius: 12px;
+  font: inherit;
+}
