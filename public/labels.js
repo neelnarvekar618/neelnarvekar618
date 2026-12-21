@@ -82,7 +82,17 @@ export function labels(products) {
     const ink = light ? "#164731" : color === "#ffbb12" ? "#582014" : "#fffbe9";
     const x = (i % cols) * W,
       y = Math.floor(i / cols) * H;
-    styles[i] = { x, y, base, color, bottle, jar, bag };
+    styles[i] = {
+      x,
+      y,
+      base,
+      color,
+      bottle,
+      jar,
+      bag,
+      name: p.name,
+      category: c,
+    };
     ctx.save();
     ctx.translate(x, y);
     ctx.fillStyle = base;
@@ -103,7 +113,20 @@ export function labels(products) {
     ctx.fillRect(0, 0, W, 13);
     ctx.fillStyle = light ? color : "#0002";
     ctx.fillRect(0, 185, W, 25);
-    ellipse(96, 52, 82, 33, i % 2 ? "#fff8df" : "#ffdf72", -0.06);
+    if (c === 7 || c === 11) {
+      ctx.fillStyle = i % 2 ? "#b52123" : "#193469";
+      ctx.beginPath();
+      ctx.roundRect(11, 26, 170, 50, 15);
+      ctx.fill();
+      ctx.strokeStyle = "#ffde65";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    } else if (c === 9 || c === 3) {
+      ctx.fillStyle = "#fff3cc";
+      ctx.fillRect(0, 23, W, 53);
+      ctx.fillStyle = "#ed9b28";
+      ctx.fillRect(0, 76, W, 3);
+    } else ellipse(96, 52, 82, 33, i % 2 ? "#fff8df" : "#ffdf72", -0.06);
     ctx.save();
     ctx.translate(0, 5);
     ctx.rotate(-0.055);
@@ -111,7 +134,7 @@ export function labels(products) {
       brands[c],
       63,
       "italic 900 34px Georgia",
-      c === 7 ? "#c01d23" : light ? "#134f33" : "#662719",
+      c === 7 || c === 11 ? "#fffbea" : light ? "#134f33" : "#662719",
       146,
     );
     ctx.restore();
@@ -167,6 +190,13 @@ export function labels(products) {
     ])
       grad.addColorStop(s, v);
     ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, front);
+    const lightFalloff = ctx.createLinearGradient(0, 0, 0, front);
+    lightFalloff.addColorStop(0, "#29150837");
+    lightFalloff.addColorStop(0.11, "#fff1");
+    lightFalloff.addColorStop(0.71, "#0000");
+    lightFalloff.addColorStop(1, "#1d110c47");
+    ctx.fillStyle = lightFalloff;
     ctx.fillRect(0, 0, W, front);
     ctx.fillStyle = "#fff9da";
     ctx.fillRect(0, front, W, H - front);

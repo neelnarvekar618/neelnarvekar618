@@ -264,8 +264,7 @@ dialog {
   overscroll-behavior: contain;
 }
 dialog::backdrop {
-  background: #06191266;
-  backdrop-filter: blur(3px);
+  background: #08181280;
 }
 .heading,
 .line,

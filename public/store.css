@@ -627,3 +627,4 @@ body.searching #roam:not([hidden]){display:none}
 #walkRows button{font-size:13px;gap:10px}
 .walkPreview span{font-size:13px;padding:9px 14px}
 }
+#walk::backdrop{backdrop-filter:none;background:#092e23}

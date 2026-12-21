@@ -67,3 +67,7 @@ Only /roam is frameable by this same origin. The parent checks the child window 
 All 600 SKUs occupy a shared MR MART floor. Walk across the front or back of the shelving to change aisles. Entry includes a brief automatic approach unless the device requests reduced motion. Auto walk starts the guided route. Pause walk holds the current position. Dragging, using manual movement, opening Find or picking a product returns control to the shopper. Turn toward the entrance near the numbered billing counters for the basket shortcut. The layout is illustrative and does not reproduce an actual branch floor plan.
 
 Run `npm test` to sample all three tour paths and check shelf and counter clearances. Run `python tests/roam.py` on the disposable preview for the guided controls and shared checkout.
+
+### Graphics
+
+Aisle 02 puts produce at the front. The renderer uses instanced fruit and vegetable shapes, wooden crates, curved bottle labels, glass doors, a shadow under the trolley and a floor shader that approximates the overhead strip lights. Shelves facing away from the camera and displays hidden behind an aisle divider are culled. These are illustrative models and labels. Actual packaging and branch layouts can differ.

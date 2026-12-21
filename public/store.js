@@ -23,7 +23,7 @@ function belongs(i, g) {
 function departments() {
   if ($("departments").children.length) return;
   $("departments").innerHTML =
-    '<a href="/">Home</a><a href="/shop">Shop all</a><button data-roam="0">Roam the store</button><a href="/categories">Categories</a><a href="/offers">Offers</a><a href="/recipes">Recipes</a><button onclick="orders()">My orders</button><button onclick="listEditor()">My weekly list</button>';
+    '<a href="/">Home</a><a href="/shop">Shop all</a><button data-roam="1">Roam the store</button><a href="/categories">Categories</a><a href="/offers">Offers</a><a href="/recipes">Recipes</a><button onclick="orders()">My orders</button><button onclick="listEditor()">My weekly list</button>';
   document.querySelectorAll("#departments a,#bottomNav a").forEach((a) => {
     if (a.pathname === route) a.setAttribute("aria-current", "page");
   });
@@ -185,7 +185,7 @@ if (route === "/") {
   $("roam").hidden = false;
   [
     [9, 10, 11, 7, 2],
-    [3, 0, 14, 1, 8],
+    [0, 3, 1, 14, 8],
     [4, 5, 13, 12, 6],
   ].forEach((departments, index) => {
     const row = document.createElement("button");
