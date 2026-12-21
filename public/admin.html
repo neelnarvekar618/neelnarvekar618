@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>MR MART | Store operations</title>
+    <link rel="stylesheet" href="admin.css" />
+  </head>
+  <body>
+    <header>
+      <b>MR MART <span>/ Vashi</span></b
+      ><a href="/">Storefront ↗</a><button id="out" hidden>Log out</button>
+    </header>
+    <main>
+      <form id="login" hidden>
+        <small>MR MART · STAFF ACCESS</small>
+        <h1>Store operations</h1>
+        <label
+          >Staff access key<input
+            type="password"
+            id="key"
+            required
+            autocomplete="current-password" /></label
+        ><button>Open dashboard →</button>
+      </form>
+      <div role="status" id="notice"></div>
+      <section id="dash" hidden>
+        <label>Branch <select id="branch"></select></label> <small id="mode"></small>
+        <div class="row">
+          <h1>Store operations</h1>
+          <button id="refresh">Refresh ↻</button>
+        </div>
+        <div id="stats"></div>
+        <nav>
+          <button data-view="queue">Orders</button
+          ><button data-view="inventory">Inventory</button
+          ><button data-view="activity">Activity</button>
+        </nav>
+        <input
+          type="search"
+          id="search"
+          placeholder="Search by code, product or status"
+          aria-label="Filter current view"
+        />
+        <div id="tools" hidden>
+          <select id="stockFilter" aria-label="Stock level">
+            <option value="all">All stock</option>
+            <option value="low">Low stock (1–5)</option>
+            <option value="out">Sold out</option>
+            <option value="available">In stock</option>
+          </select>
+          <select id="category" aria-label="Product category">
+            <option value="">All categories</option>
+            <option value="0">Vegetables</option>
+            <option value="1">Fruits</option>
+            <option value="2">Dairy &amp; eggs</option>
+            <option value="3">Bakery</option>
+            <option value="4">Staples</option><option value="5">Spices</option><option value="6">Oil &amp; ghee</option><option value="7">Snacks</option><option value="8">Drinks</option><option value="9">Breakfast</option><option value="10">Tea &amp; coffee</option><option value="11">Biscuits</option><option value="12">Ready meals</option><option value="13">Essentials</option><option value="14">Nuts &amp; seeds</option>
+          </select>
+          <button id="export">Export CSV</button>
+          <p id="summary"></p>
+        </div>
+        <div id="panel"></div>
+      </section>
+    </main>
+    <script src="pack.js"></script><script src="admin.js"></script>
+  </body>
+</html>

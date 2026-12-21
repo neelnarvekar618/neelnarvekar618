@@ -1,63 +1,36 @@
-<div align="center">
+# MR MART | Multi-branch grocery ordering
 
-# Neel Narvekar
+Responsive pickup and delivery, a Node.js API, PostgreSQL or local SQLite, Redis caching and a branch-scoped staff dashboard. See [RELEASE.md](RELEASE.md) for setup, test payments and launch checks.
 
-**Software Engineer · AI Agent Orchestration · Full-Stack Development**
+## Start the local demo
 
-AI Agent Orchestrator at Theoffbeat.agency
+Use Node.js 24.14 or newer in the 24.x series. Install the locked dependencies first. Open a terminal in the extracted project directory.
 
-[LinkedIn](https://www.linkedin.com/in/neelxcodex618/) · [Repositories](https://github.com/neelnarvekar618?tab=repositories)
+```sh
+npm ci --ignore-scripts
+npm test
+npm run demo
+```
 
-</div>
+1. Open http://127.0.0.1:3000/ and http://127.0.0.1:3000/admin in two tabs. Use the same host spelling. The server checks the browser origin.
+2. Enter the randomly generated staff key printed in the terminal. Keep the terminal and key out of a screen share. Restarting the demo rotates this key and closes staff sessions.
+3. Browse as a guest. Add two packs of milk and check the ₹132 basket on a fresh database. Enter a sample number such as 9876543210. Use 1234 only in demo mode. Pick a time, simulate a payment decline, then retry.
+4. In the dashboard, refresh Orders and match the code. Inventory shows two fewer milk packs. Mark Packing, then Ready. Confirm collection only after a simulated handover.
+5. Place a second order. Before packing begins, demonstrate a customer reschedule or cancellation. Check stock and the activity log. Refresh the browser or restart Node to show persistence.
 
----
+To reset, stop the local server and move the entire data directory to a safe location. The next demo starts with 50 packs per product. The demo gives each login a new anonymous customer identity. Reopening the same session retains orders. Signing out ends access to that customer's demo history.
 
-## About me
+## System boundaries
 
-I'm Nilkanth (Neel) Narvekar, a computer engineering developer working at the intersection of software engineering, AI-enabled workflows, and practical business automation.
+- The browser handles filters, product details, favourites, recipes, basket and dialogs. Basket and favourites stay on the device. Order and stock records live on the server.
+- The API calculates totals using integer rupees, enforces ownership, reserves stock, and stores prices at purchase time. Checkout does not accept an arbitrary paid flag.
+- Demo mode permits simulated UPI/card approvals, declines, retries and refunds. Production enforces SMS verification through Textbelt or Twilio Verify and accepts payment at handover only. There is no live acquiring bank, online gateway or automatic refund integration.
+- This is a web release with an optional test gateway. It has no native mobile apps or demonstrated capacity for ten lakh users.
 
-My focus is building useful systems: multi-agent orchestration, API integrations, full-stack applications, retrieval-augmented generation (RAG) prototypes, and workflow automation. I enjoy connecting software with real operational problems and learning through hands-on projects.
+For hosted inventory see [SUPABASE.md](SUPABASE.md). See [OPERATIONS.md](OPERATIONS.md) for deployment, restore and release checks. See [API.md](API.md) for contracts, data and order states.
 
-## Technical focus
+## Free SMS option
 
-| Area | Technologies and interests |
-| --- | --- |
-| AI engineering | AI agent orchestration, multi-agent workflows, LLM integration, RAG, FAISS |
-| Automation | n8n, API integrations, Google Apps Script |
-| Frontend | JavaScript, TypeScript, React, HTML, CSS |
-| Backend & data | Node.js, Express.js, REST APIs, MongoDB, PostgreSQL |
-| Programming | JavaScript, C, C++, Python foundations |
-| IoT | ESP32, ESP8266, RFID, fingerprint sensors |
-| Engineering tools | Git, GitHub, Postman, VS Code, unit testing |
+The supplied Render blueprint and .env.example select **SMS_PROVIDER=textbelt**. This uses the free Textbelt key for a low-volume trial with Indian mobile numbers. The provider offers one free text per day. Delivery and shared-host quota are not guaranteed. For hosted inventory see [SUPABASE.md](SUPABASE.md). See [OPERATIONS.md](OPERATIONS.md) before enabling real traffic. The local demo always uses 1234 without sending SMS.
 
-## Selected public repositories
-
-| Project | Focus | Status |
-| --- | --- | --- |
-| [Student Connect](https://github.com/neelnarvekar618/student-connect) | Student social and study collaboration platform; React and TypeScript | Portfolio project |
-| [CanteenMate](https://github.com/neelnarvekar618/canteen-mate) | Node.js canteen order queue, status transitions and unit tests | Active development |
-
-## Additional project work
-
-- **CampusIQ:** Academic smart campus management project exploring RFID, fingerprint attendance and automation.
-- **Smart LPG Shield:** ESP32-based LPG monitoring, alerts and automatic booking prototype.
-- **Charity Donation Web App:** MERN-stack internship project involving donation campaigns and role-based workflows.
-- **Smart Municipal Workforce Tracker:** Hackathon project exploring geofencing, task tracking and geospatial data.
-
-These projects describe my academic and internship work; they are not represented here as linked public repositories or deployed production systems.
-
-## Current development challenge
-
-**100 Days of Code — started 19 December 2026.**
-
-Building and improving portfolio software through genuine, incremental contributions. The first milestone was CanteenMate's order-queue foundation, with six passing unit tests. Development is AI-assisted and progress is recorded in repository history.
-
-[Follow the CanteenMate development log](https://github.com/neelnarvekar618/canteen-mate)
-
----
-
-<div align="center">
-
-**Build practical software. Test what matters. Keep learning.**
-
-</div>
+See [SCALE.md](SCALE.md) for the Redis-first catalog and local session benchmark.

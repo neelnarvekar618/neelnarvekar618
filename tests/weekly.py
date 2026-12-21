@@ -1,0 +1,31 @@
+import os
+from playwright.sync_api import sync_playwright
+with sync_playwright() as p:
+ b=p.chromium.launch(executable_path=os.getenv('CHROMIUM'))
+ for w in (390,1440,320,900):
+  a=b.new_page(viewport=dict(width=w,height=940))
+  a.on('pageerror',lambda e:print(e))
+  a.set_default_timeout(8000)
+  a.goto("http://127.0.0.1:3000/")
+  a.wait_for_selector('#weekly button')
+  if os.getenv("CAPTURE"): a.screenshot(path=f'../weekly{w}.png')
+  assert a.evaluate('document.body.scrollWidth<=innerWidth')
+  a.click('.budget')
+  a.fill('#limit','100')
+  a.click('#saveList')
+  a.reload()
+  a.click('.fillList')
+  assert 'over budget' in a.inner_text('dialog')
+  a.keyboard.press('Escape')
+  a.click('.fillList')
+  assert a.inner_text('#count')=='3'
+  a.click('dialog .pill')
+  a.wait_for_selector('#mobile')
+  assert a.evaluate('navigator.serviceWorker.ready.then(()=>true)')
+  a.context.set_offline(True)
+  a.reload()
+  a.wait_for_selector('text=Try again')
+  a.context.set_offline(False)
+  a.close()
+  print(w,'weekly passed')
+ b.close()

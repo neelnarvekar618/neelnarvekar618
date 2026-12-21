@@ -1,0 +1,28 @@
+services:
+  - type: web
+    name: mr-mart-fullstack
+    runtime: node
+    plan: free
+    buildCommand: npm ci --ignore-scripts && npm test
+    startCommand: node server.mjs
+    healthCheckPath: /healthz
+    autoDeployTrigger: "off"
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: MODE
+        value: production
+      - key: BRANCHES_JSON
+        sync: false
+      - key: STAFF_JSON
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: ADMIN_KEY
+        generateValue: true
+      - key: PHONE_KEY
+        generateValue: true
+      - key: SMS_PROVIDER
+        value: textbelt

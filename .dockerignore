@@ -1,0 +1,8 @@
+*
+!package.json
+!*.mjs
+!catalog.json
+!schema.sql
+!public/
+!public/**
+!package-lock.json

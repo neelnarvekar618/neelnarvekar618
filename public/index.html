@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>MR MART | Your weekly market</title>
+  <meta name="robots" content="noindex" /><meta
+    name="theme-color"
+    content="#004d36"
+  /><link rel="stylesheet" href="/styles.css" /><link rel="stylesheet" href="/store.css">
+  <link rel="manifest" href="/app.webmanifest"><link rel="icon" href="/mark.svg"><link rel="apple-touch-icon" href="/icon192.png"><body>
+<div class="mast"><div class="bar"><div class="row between"><span>MR MART &nbsp; / &nbsp; NAVI MUMBAI &nbsp; · &nbsp; DEMO</span><span><button onclick="orders()">Track order</button> <button onclick="help()">Help</button> <button onclick="installApp()">Install app</button></span></div></div>
+<header><a href="/" class="brand"><img src="/mark.svg" width="42" height="42" alt="">MR MART</a>
+<button class="place row" aria-label="Change delivery location" onclick="how()"><i data-i="pin"></i><div>Select delivery location<small>Enter PIN code</small></div></button>
+<label class="search"><i data-i="search"></i><input id="q" type="search" placeholder='Search 250 groceries' aria-label="Search groceries"></label>
+<button id="account">Login</button><button id="fav" aria-label="Saved items" onclick="filter('Saved')"><i data-i="heart"></i></button><button class="pill basket" aria-label="Basket" onclick="basket()"><i data-i="cart"></i><span>Basket</span><span class=count id=count>0</span></button>
+</header><nav aria-label="Categories"><div id=departments></div></nav></div>
+<main>
+<section class="hero"><div class="campaign"><div class="tag"><i data-i="leaf"></i> THE WEEKLY MARKET</div><h1>Fresh finds.<br>Full baskets.</h1><p>Shop your local store for pickup<br>or delivery to your door.</p><a class="pill" href="/shop">Shop groceries <i data-i="arrow"></i></a></div><div id="weekly"></div></section>
+<div class="heading sectionTitle row between"><h2>Shop by aisle</h2><a href="/categories">All 15 aisles →</a></div>
+      <div class="cats" id="cats"></div>
+      <section id="shop">
+        <div class="row between heading">
+          <h2 id="title">Today’s picks</h2>
+          <button id="reset" onclick="filter('All')"></button>
+        </div>
+        <div class="row between controls">
+          <span id="matches" aria-live="polite"></span
+          ><select aria-label="Sort products" id="sort" onchange="page=1;render()">
+            <option value="">Featured</option>
+            <option value="asc">Price low to high</option>
+            <option value="desc">Price high to low</option>
+            <option value="save">Biggest saving</option>
+          </select>
+        </div>
+        <div id="grid" class="grid"></div><div id="pages"></div>
+      </section>
+      <div id="shelves"></div><section id="bundles">
+        <div class="heading">
+          <h2>Shop a recipe</h2>
+          <p>Get the ingredients in one tap.</p>
+        </div>
+        <div id="kits"></div>
+      </section>
+      <section class="band">
+        <div>
+          <h2>Your nearest store</h2>
+          <p>Find a store by PIN or location and choose how to get your order.</p>
+        </div>
+        <button class="pill" onclick="how()">
+          Find a store <i data-i="arrow"></i>
+        </button>
+      </section>
+      <div class="bottom row"><a href="/saved">Saved</a><a href="/recipes">Recipes</a>
+        <button onclick="help()">FAQs</button
+        ><button onclick="orders()">Order history</button
+        ><button onclick="privacy()">Privacy & storage</button>
+      </div>
+      <footer class="row between">
+        <b>MR MART &nbsp; / &nbsp; Navi Mumbai</b
+        ><span
+          >Design concept by Neel Narvekar · Sample prices and pickup
+          times</span
+        >
+      </footer>
+    </main>
+    <div class="floating" id="float"></div>
+    <div id="bottomNav"><a href="/"><i data-i="home"></i>Home</a><a href="/categories"><i data-i="grid"></i>Categories</a><button onclick="listEditor()"><i data-i="bag"></i>My list</button><button onclick="profile()"><i data-i="user"></i>Account</button><button onclick="basket()"><i data-i="cart"></i>Cart <span id="mobileCount"></span></button></div>
+<dialog id="modal" aria-labelledby="mt"></dialog>
+    <script src="/pack.js"></script><script src="/app.js"></script><script src="/store.js"></script>
+  </body>
+</html>
